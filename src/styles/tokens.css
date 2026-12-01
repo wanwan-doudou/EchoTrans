@@ -1,0 +1,189 @@
+/* EchoTrans 2.0 — Echo Studio Design Tokens
+ * 源于应用图标「海蓝青 × 暖琥珀双重回声弧线」，专为高频桌面阅读与语言工作流调校。
+ */
+
+:root {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI",
+    system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", "Consolas", ui-monospace, monospace;
+
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13.5px;
+  --text-prose: 14px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 21px;
+
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+
+  /* Daylight Folio — 温润宣纸底 + 瓷白表面 + 炭墨正文字 */
+  --surface-canvas: #f5f4ef;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #ece9e0;
+  --surface-hover: rgba(22, 26, 32, 0.055);
+  --surface-active: rgba(22, 26, 32, 0.09);
+  --surface-inset: #faf9f5;
+  --surface-code: #f1efe8;
+
+  --border-subtle: rgba(22, 26, 32, 0.09);
+  --border-strong: rgba(22, 26, 32, 0.17);
+
+  --ink-primary: #161a20;
+  --ink-secondary: #4e5663;
+  --ink-tertiary: #6d7685;
+  --ink-on-accent: #ffffff;
+
+  /* Echo Cerulean — AI 通道、主按钮、焦点环 */
+  --accent-ai: #087c97;
+  --accent-ai-hover: #06637a;
+  --accent-ai-soft: rgba(8, 124, 151, 0.1);
+  --accent-ai-border: rgba(8, 124, 151, 0.28);
+  --accent-ai-ink: #065d73;
+
+  /* Echo Amber — 快速机翻对照、截屏视觉、生词收藏 */
+  --accent-echo: #b06706;
+  --accent-echo-soft: rgba(176, 103, 6, 0.11);
+  --accent-echo-border: rgba(176, 103, 6, 0.26);
+  --accent-echo-ink: #8a4f04;
+
+  /* Semantic states */
+  --status-ok: #1b784d;
+  --status-ok-soft: rgba(27, 120, 77, 0.1);
+  --status-err: #c23929;
+  --status-err-soft: rgba(194, 57, 41, 0.09);
+  --status-warn: #a96304;
+  --status-warn-soft: rgba(169, 99, 4, 0.11);
+
+  --scrollbar-thumb: rgba(22, 26, 32, 0.18);
+  --scrollbar-thumb-hover: rgba(22, 26, 32, 0.3);
+  --shadow-popup: 0 14px 36px -8px rgba(17, 22, 30, 0.2), 0 4px 12px -2px rgba(17, 22, 30, 0.08);
+  --shadow-popover: 0 10px 26px -6px rgba(17, 22, 30, 0.18);
+  --skeleton-from: rgba(22, 26, 32, 0.06);
+  --skeleton-to: rgba(22, 26, 32, 0.12);
+
+  color-scheme: light;
+}
+
+:root[data-font-scale="sm"] {
+  --text-prose: 13px;
+}
+
+:root[data-font-scale="md"] {
+  --text-prose: 14px;
+}
+
+:root[data-font-scale="lg"] {
+  --text-prose: 15.5px;
+}
+
+:root[data-theme="dark"] {
+  /* Obsidian Ink — 石墨玄黑，夜间查词与读码克制护眼 */
+  --surface-canvas: #111318;
+  --surface-elevated: #181b22;
+  --surface-subtle: #222630;
+  --surface-hover: rgba(238, 241, 246, 0.07);
+  --surface-active: rgba(238, 241, 246, 0.12);
+  --surface-inset: #14171e;
+  --surface-code: #12151b;
+
+  --border-subtle: rgba(238, 241, 246, 0.085);
+  --border-strong: rgba(238, 241, 246, 0.17);
+
+  --ink-primary: #eef1f6;
+  --ink-secondary: #a1aabc;
+  --ink-tertiary: #7f899b;
+  --ink-on-accent: #091318;
+
+  --accent-ai: #2dc3e2;
+  --accent-ai-hover: #52d1ec;
+  --accent-ai-soft: rgba(45, 195, 226, 0.14);
+  --accent-ai-border: rgba(45, 195, 226, 0.34);
+  --accent-ai-ink: #80e2f6;
+
+  --accent-echo: #f5b324;
+  --accent-echo-soft: rgba(245, 179, 36, 0.15);
+  --accent-echo-border: rgba(245, 179, 36, 0.32);
+  --accent-echo-ink: #fbd274;
+
+  --status-ok: #3fc282;
+  --status-ok-soft: rgba(63, 194, 130, 0.14);
+  --status-err: #f07162;
+  --status-err-soft: rgba(240, 113, 98, 0.14);
+  --status-warn: #f5b324;
+  --status-warn-soft: rgba(245, 179, 36, 0.14);
+
+  --scrollbar-thumb: rgba(238, 241, 246, 0.16);
+  --scrollbar-thumb-hover: rgba(238, 241, 246, 0.28);
+  --shadow-popup: 0 18px 42px -8px rgba(0, 0, 0, 0.58), 0 6px 14px -4px rgba(0, 0, 0, 0.35);
+  --shadow-popover: 0 14px 32px -6px rgba(0, 0, 0, 0.52);
+  --skeleton-from: rgba(238, 241, 246, 0.05);
+  --skeleton-to: rgba(238, 241, 246, 0.11);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --surface-canvas: #111318;
+    --surface-elevated: #181b22;
+    --surface-subtle: #222630;
+    --surface-hover: rgba(238, 241, 246, 0.07);
+    --surface-active: rgba(238, 241, 246, 0.12);
+    --surface-inset: #14171e;
+    --surface-code: #12151b;
+
+    --border-subtle: rgba(238, 241, 246, 0.085);
+    --border-strong: rgba(238, 241, 246, 0.17);
+
+    --ink-primary: #eef1f6;
+    --ink-secondary: #a1aabc;
+    --ink-tertiary: #7f899b;
+    --ink-on-accent: #091318;
+
+    --accent-ai: #2dc3e2;
+    --accent-ai-hover: #52d1ec;
+    --accent-ai-soft: rgba(45, 195, 226, 0.14);
+    --accent-ai-border: rgba(45, 195, 226, 0.34);
+    --accent-ai-ink: #80e2f6;
+
+    --accent-echo: #f5b324;
+    --accent-echo-soft: rgba(245, 179, 36, 0.15);
+    --accent-echo-border: rgba(245, 179, 36, 0.32);
+    --accent-echo-ink: #fbd274;
+
+    --status-ok: #3fc282;
+    --status-ok-soft: rgba(63, 194, 130, 0.14);
+    --status-err: #f07162;
+    --status-err-soft: rgba(240, 113, 98, 0.14);
+    --status-warn: #f5b324;
+    --status-warn-soft: rgba(245, 179, 36, 0.14);
+
+    --scrollbar-thumb: rgba(238, 241, 246, 0.16);
+    --scrollbar-thumb-hover: rgba(238, 241, 246, 0.28);
+    --shadow-popup: 0 18px 42px -8px rgba(0, 0, 0, 0.58), 0 6px 14px -4px rgba(0, 0, 0, 0.35);
+    --shadow-popover: 0 14px 32px -6px rgba(0, 0, 0, 0.52);
+    --skeleton-from: rgba(238, 241, 246, 0.05);
+    --skeleton-to: rgba(238, 241, 246, 0.11);
+
+    color-scheme: dark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

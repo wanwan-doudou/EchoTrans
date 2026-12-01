@@ -1,141 +1,151 @@
+mod atomic_file;
 mod config;
-mod hotkey;
+pub mod domain;
+mod engines;
+mod ipc;
+mod language;
 mod mt;
-mod snip;
-mod translator;
-mod tray;
+mod orchestrator;
+mod platform;
+mod secrets;
+mod service;
+mod storage;
+mod transport;
 
-use std::sync::Mutex;
-
-use config::{AppConfig, ConfigState};
-use tauri::{Emitter, Manager};
-
-/// 截屏翻译快捷键的运行时状态，保存配置时热更新
-pub struct HotkeyState(pub Mutex<Option<hotkey::Hotkey>>);
-pub struct ConfigLoadErrorState(pub Mutex<Option<String>>);
-
-#[tauri::command]
-fn get_config(
-    state: tauri::State<'_, ConfigState>,
-    load_error: tauri::State<'_, ConfigLoadErrorState>,
-) -> Result<AppConfig, String> {
-    if let Some(error) = load_error
-        .0
-        .lock()
-        .map_err(|_| "读取配置加载状态失败".to_string())?
-        .clone()
-    {
-        return Err(error);
-    }
-
-    state
-        .lock()
-        .map(|c| c.clone())
-        .map_err(|_| "读取配置失败".into())
-}
-
-#[tauri::command]
-fn save_config(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, ConfigState>,
-    load_error: tauri::State<'_, ConfigLoadErrorState>,
-    config: AppConfig,
-) -> Result<(), String> {
-    config.validate_for_save()?;
-
-    // 先校验快捷键格式，避免坏配置落盘；留空表示禁用截屏翻译
-    let snip_hotkey = config.snip_hotkey.trim();
-    let parsed_hotkey = if snip_hotkey.is_empty() {
-        None
-    } else {
-        Some(
-            hotkey::parse_hotkey(snip_hotkey)
-                .ok_or("截屏快捷键格式无效，示例：Alt+W、Ctrl+Shift+S（留空禁用）")?,
-        )
-    };
-
-    config::save(&app, &config)?;
-    if let Ok(mut hk) = app.state::<HotkeyState>().0.lock() {
-        *hk = parsed_hotkey;
-    }
-    // 广播主题变化，悬浮窗即时切换
-    let _ = app.emit("theme-changed", config.theme.clone());
-    if let Ok(mut current) = state.lock() {
-        *current = config;
-    }
-    if let Ok(mut error) = load_error.0.lock() {
-        *error = None;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-fn get_default_prompt() -> &'static str {
-    config::DEFAULT_SYSTEM_PROMPT
-}
-
-#[tauri::command]
-async fn test_translate(
-    state: tauri::State<'_, ConfigState>,
-    text: String,
-) -> Result<String, String> {
-    let cfg = state.lock().map_err(|_| "读取配置失败")?.clone();
-    translator::translate_stream(&cfg, &text, |_| {}).await
-}
+use domain::LogLevel;
+use platform::{hotkey, snip, tray};
+use service::Service;
+use std::time::Duration;
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // 重复启动时唤起已有实例的设置窗口
-            tray::show_settings(app);
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Err(_e) = tray::workbench(app, None, None)
+                && let Some(s) = app.try_state::<Service>()
+            {
+                s.diagnostics
+                    .event(LogLevel::Warn, "window", None, "open_failed", None);
+            }
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            get_config,
-            save_config,
-            test_translate,
-            get_default_prompt,
-            snip::snip_capture
+            ipc::get_ui_preferences,
+            ipc::session_attach,
+            ipc::translate_text,
+            ipc::translate_image,
+            ipc::cancel_translation,
+            ipc::set_popup_pinned,
+            ipc::open_workbench,
+            ipc::start_snip,
+            ipc::toggle_history_star,
+            ipc::get_settings_snapshot,
+            ipc::patch_settings,
+            ipc::upsert_provider,
+            ipc::delete_provider,
+            ipc::probe_provider,
+            ipc::list_provider_models,
+            ipc::reset_default_scenarios,
+            ipc::export_config_json,
+            ipc::import_config_json,
+            ipc::query_history,
+            ipc::delete_history_item,
+            ipc::clear_history,
+            ipc::export_history,
+            ipc::get_diagnostics,
+            ipc::snip_get_frame,
+            ipc::snip_commit,
+            ipc::snip_cancel
         ])
         .setup(|app| {
-            let (cfg, config_load_error) = match config::load(app.handle()) {
-                Ok(cfg) => (cfg, None),
-                Err(error) => {
-                    eprintln!("配置加载失败：{error}");
-                    (AppConfig::default(), Some(error))
-                }
+            let service = Service::open(&app.path().app_config_dir()?)?;
+            let open = {
+                let c = service.lock()?;
+                c.config.paused() || c.config.current.routing.text_provider_id.is_none()
             };
-            let need_setup = cfg.api_key.trim().is_empty();
-            let parsed_hotkey = hotkey::parse_hotkey(cfg.snip_hotkey.trim());
-            app.manage::<ConfigState>(Mutex::new(cfg));
-            app.manage(ConfigLoadErrorState(Mutex::new(config_load_error)));
-            app.manage(HotkeyState(Mutex::new(parsed_hotkey)));
-            app.manage(snip::SnipState(Mutex::new(None)));
-
+            app.manage(service);
             tray::create(app.handle())?;
             hotkey::start(app.handle().clone());
-
-            // 首次使用尚未配置 API Key 时，直接打开设置页引导配置
-            if need_setup {
-                tray::show_settings(app.handle());
+            if open {
+                tray::workbench(app.handle(), None, None)?;
             }
+            let app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(86400)).await;
+                    let s = app.state::<Service>();
+                    if let Ok(c) = s.lock()
+                        && s.storage
+                            .prune(c.config.current.behavior.history_retention_days)
+                            .is_err()
+                    {
+                        s.diagnostics.event(
+                            LogLevel::Warn,
+                            "storage",
+                            None,
+                            "retention_failed",
+                            None,
+                        );
+                    }
+                }
+            });
             Ok(())
         })
-        .on_window_event(|window, event| match event {
-            // 关闭窗口只是隐藏，应用常驻托盘
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                let _ = window.hide();
+        .on_window_event(|win, event| {
+            let app = win.app_handle();
+            let Some(svc) = app.try_state::<Service>() else {
+                return;
+            };
+            let close = match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    true
+                }
+                tauri::WindowEvent::Focused(false) => false,
+                _ => return,
+            };
+            let result = match win.label() {
+                "snip" => snip::cancel(app, None, !close),
+                "popup" => {
+                    let Ok(mut c) = svc.lock() else { return };
+                    if !close
+                        && (c.pinned
+                            || !c.config.current.behavior.popup_auto_hide
+                            || c.capture
+                                .as_ref()
+                                .is_some_and(|s| s.owner == orchestrator::Surface::Popup))
+                    {
+                        return;
+                    }
+                    c.sessions.popup.cancel(None, None);
+                    let discard = c
+                        .capture
+                        .as_ref()
+                        .is_some_and(|s| s.owner == orchestrator::Surface::Popup);
+                    if discard {
+                        c.capture = None;
+                    }
+                    drop(c);
+                    if discard {
+                        let _ = snip::hide(app);
+                    }
+                    win.hide().map_err(|e| e.to_string())
+                }
+                "settings" if close => win.hide().map_err(|e| e.to_string()),
+                _ => Ok(()),
+            };
+            if result.is_err() {
+                svc.diagnostics
+                    .event(LogLevel::Warn, "window", None, "hide_failed", None);
             }
-            // 截屏遮罩失焦自动取消；翻译结果保持显示，避免阅读或生成过程中误收起
-            tauri::WindowEvent::Focused(false) if window.label() == "snip" => {
-                let _ = window.hide();
-            }
-            _ => {}
         })
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .expect("EchoTrans 桌面运行时启动失败");
 }
+
+#[cfg(test)]
+mod tests;

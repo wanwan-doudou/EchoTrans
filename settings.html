@@ -1,100 +1,13 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light" data-font-scale="md">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>EchoTrans 设置</title>
-    <link rel="stylesheet" href="/src/settings.css" />
-    <script type="module" src="/src/settings.ts" defer></script>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none'%3E%3Cpath d='M20.5 18.5C27.4 10.6 39.4 9.8 47.4 16.7C55.4 23.6 56.2 35.6 49.3 43.6C46.3 47.1 42.3 49.2 38 49.9' stroke='%23F5B324' stroke-width='7.5' stroke-linecap='round'/%3E%3Ccircle cx='35.5' cy='24.5' r='5.6' fill='%23F5B324'/%3E%3Cpath d='M43.5 45.5C36.6 53.4 24.6 54.2 16.6 47.3C8.6 40.4 7.8 28.4 14.7 20.4C17.7 16.9 21.7 14.8 26 14.1' stroke='%2320B9D6' stroke-width='7.5' stroke-linecap='round'/%3E%3Ccircle cx='28.5' cy='39.5' r='5.6' fill='%2320B9D6'/%3E%3C/svg%3E" />
+    <title>EchoTrans</title>
   </head>
-  <body>
-    <main class="page">
-      <header class="head">
-        <h1>EchoTrans</h1>
-        <p class="tip">在任意应用中选中文本，<b>连按三次 Ctrl+C</b>，译文会在鼠标旁弹出。</p>
-      </header>
-
-      <section class="group">
-        <h2>接口设置</h2>
-        <p class="desc">兼容 OpenAI Chat Completions 的服务均可使用：OpenAI、DeepSeek、Kimi、通义千问、智谱、Ollama 等。</p>
-
-        <label class="field">
-          <span>接口地址（Base URL）</span>
-          <input id="api_base" type="text" placeholder="https://api.openai.com/v1" spellcheck="false" />
-        </label>
-
-        <label class="field">
-          <span>API Key</span>
-          <div class="row">
-            <input id="api_key" type="password" placeholder="sk-..." spellcheck="false" />
-            <button id="toggle_key" class="btn ghost" type="button">显示</button>
-          </div>
-        </label>
-
-        <label class="field">
-          <span>模型</span>
-          <input id="model" type="text" placeholder="gpt-5.5 / deepseek-v4-flash / qwen3.5-plus / glm-5 ..." spellcheck="false" />
-        </label>
-      </section>
-
-      <section class="group">
-        <h2>翻译设置</h2>
-
-        <label class="field check">
-          <input id="enable_machine" type="checkbox" />
-          <span>剪贴板翻译同时显示微软免费机翻（截屏翻译仅使用 AI 视觉模型）</span>
-        </label>
-
-        <label class="field">
-          <span class="row-between">
-            <span>系统提示词（决定翻译方向与风格）</span>
-            <button id="reset_prompt" class="link-btn" type="button">恢复默认</button>
-          </span>
-          <textarea id="system_prompt" rows="5" spellcheck="false"></textarea>
-        </label>
-
-        <label class="field slim">
-          <span>温度（0 ~ 2，越低越稳定；部分推理模型只接受 1）</span>
-          <input id="temperature" type="number" min="0" max="2" step="0.1" />
-        </label>
-
-        <label class="field">
-          <span>截屏翻译快捷键（Ctrl/Alt/Shift + 字母或数字，留空禁用；截图由 AI 视觉模型识别并翻译，需模型支持图片输入）</span>
-          <input id="snip_hotkey" type="text" placeholder="Alt+W" spellcheck="false" />
-        </label>
-      </section>
-
-      <section class="group">
-        <h2>外观</h2>
-        <div class="field">
-          <span>悬浮窗与设置窗的配色</span>
-          <div class="radio-row">
-            <label><input type="radio" name="theme" value="system" /> 跟随系统</label>
-            <label><input type="radio" name="theme" value="dark" /> 暗色</label>
-            <label><input type="radio" name="theme" value="light" checked /> 亮色</label>
-          </div>
-        </div>
-      </section>
-
-      <section class="group">
-        <h2>关于</h2>
-        <div class="about-row">
-          <span class="about-version">EchoTrans v<span id="app_version">-</span></span>
-          <button id="check_update" class="btn ghost" type="button">检查更新</button>
-        </div>
-        <div id="update_status" class="update-status hidden"></div>
-        <button id="install_update" class="btn primary slim-btn hidden" type="button">下载并安装更新</button>
-        <button id="manual_download" class="btn slim-btn hidden" type="button">浏览器下载更新</button>
-      </section>
-
-      <div class="actions">
-        <button id="save" class="btn primary" type="button" disabled>保存</button>
-        <button id="test" class="btn" type="button" disabled>保存并测试</button>
-      </div>
-
-      <div id="test_result" class="test-result hidden"></div>
-    </main>
-
-    <div id="toast" class="toast hidden"></div>
+  <body class="studio-body">
+    <div id="root"></div>
+    <script type="module" src="/src/studio/main.tsx"></script>
   </body>
 </html>

@@ -12,8 +12,19 @@ dist
 dist-ssr
 *.local
 
+# 本地维护手册、工具缓存与发布产物
+RELEASE_PROCESS.local.md
+HANDOFF.local.md
+.pnpm-store/
+.impeccable/
+.playwright-mcp/
+.agents/
+.claude/
+artifacts/
+
 # 机器本地的 cargo 配置（含本机 Windows SDK 路径，勿入库）
 src-tauri/.cargo/
+src-tauri/target/
 
 # Editor directories and files
 .vscode/*

@@ -1,113 +1,85 @@
-# EchoTrans
+# EchoTrans 2.0
 
-在任意应用中选中文本，**连按三次 Ctrl+C**，译文立即在鼠标旁弹出。
+极速、克制、本地优先的桌面 AI 翻译与语言工作台。
 
-机器翻译与 AI 翻译**双通道并行**：微软翻译几百毫秒先出结果，AI 译文流式跟进，两相对照。AI 通道兼容一切 OpenAI Chat Completions 格式的接口（OpenAI、DeepSeek、Kimi、通义千问、智谱、Ollama 等）。
+在任意应用中选中文本 **连按三次 Ctrl+C**、按下 **Alt+W** 冻结屏幕框选图文、或按 **Alt+E** 呼出独立翻译工作台：微软快速机翻百毫秒先出对照，AI 流式译文与安全 Markdown 释义紧随其后。
 
-基于 Tauri 2 + 原生 TypeScript，安装包仅 ~3MB。
+基于 **Tauri 2.13 + Rust 2024 + React 19 + TypeScript 7 + Vite 8** 构建，数据本地直连，无任何中间服务器。
 
-## 功能特性
+## 核心能力
 
-- **三连 Ctrl+C 触发**：被动监听键盘（不注册全局快捷键、不拦截按键），系统复制功能完全不受影响
-- **截屏翻译**：快捷键（默认 `Alt+W`，可自定义）呼出选区遮罩，框选屏幕区域后截图直接交给视觉模型，识别与翻译一步完成，表格、代码、复杂排版都能理解（需模型支持图片输入，如 gpt-5.5、qwen3.5-plus、glm-4.5v）
-- **双通道对照**：微软免费机器翻译（免注册免配置）+ AI 流式翻译同时进行，互不阻塞（截屏翻译仅走 AI 视觉通道）
-- **鼠标旁悬浮窗**：无边框深色卡片跟随鼠标弹出，多显示器边缘自适应；Esc、点击外部或 ✕ 关闭
-- **中英自动互译**：原文以中文为主译为英文，否则译为简体中文；方向与风格可通过系统提示词自定义
-- **词汇学习友好**：单个单词会给出词性与常用义项，而非原样返回
-- **常驻托盘**：左键打开设置，右键菜单退出；关闭窗口只是隐藏，单实例防多开
-- **隐私**：无中间服务器，文本直连微软接口与你自己配置的 AI 接口；配置仅保存在本地
+- **三端一体桌面体验**：
+  - **悬浮译窗（Popup）**：可调尺寸、图钉置顶 / 失焦自动收起、点击顶栏即时修改原文、语种与 5 大场景瞬切、双通道对照、安全 Markdown 渲染与推理过程折叠、朗读与收藏。
+  - **独立主工作台（Studio）**：自由输入/粘贴/拖图翻译、SQLite FTS5 + 中英文短词本地历史与生词本、多服务商与模型角色路由、自定义翻译场景、可视化快捷键录制、脱敏系统诊断与在线签名更新。
+  - **冻结帧截屏覆层（Snip）**：热键按下瞬间冻结当前屏幕静帧，悬停菜单与视频帧保持静止；支持四角拖拽微调与底部快捷动作条（`视觉翻译` / `仅提文字 OCR` / `复制原图`），亦支持松手直译模式。
+- **多协议与模型角色分工**：
+  - 原生支持 5 种接口协议：**OpenAI Chat Completions**、**OpenAI Responses API**、**Anthropic Messages**、**Google Gemini**、**Ollama Native**，内置 10 家主流服务商一键预设。
+  - 文本翻译与截屏视觉独立分配模型角色，兼顾日常查词的极速低价与图文识别的高准确度。
+  - 支持对未保存草稿直接拉取模型列表与分阶段连通延迟探测。
+- **隐私、安全与可靠性**：
+  - **Windows DPAPI 凭据加密**：API Key 加密存于独立凭据文件，永不明文写入 `config.json` 或下发给悬浮窗；导出配置自动脱敏。
+  - **严格窗口最小权限与生产 CSP**：按 `popup` / `settings` / `snip` 拆分 Tauri Capabilities 并在 Rust 命令层强制校验调用窗口身份。
+  - **事务级配置与恢复状态机**：写入校验与原子替换，主配置损坏或缺失时自动尝试备份恢复；配置异常时自动暂停云端外发。
+  - **真正可取消的流式调度**：任务入口分配 `request_id` 与 `CancellationToken`，换请求、点击停止或收起弹窗立即中止上游 HTTP/SSE 流，杜绝后台空耗与错译覆盖。
+  - **本地无痕模式**：一键切换零历史、零索引、零缓存留痕；清空历史同步作废在途写回资格。
 
-## 安装
+## 快捷键与触发
 
-从 [Releases](../../releases) 下载 `EchoTrans_x.x.x_x64-setup.exe` 安装，或参考下方自行构建。
+| 操作 | 默认触发 | 说明 |
+| --- | --- | --- |
+| 划词翻译 | 连按三次 `Ctrl+C` | 被动监听不拦截常规复制，独立追踪左右修饰键防粘连；可选开启 Steam 等受限窗口的剪贴板兜底 |
+| 冻结帧截屏翻译 | `Alt+W` | 可在「快捷键与行为」中可视化录制自定义 |
+| 唤起主工作台 | `Alt+E` | 自由输入文本、粘贴/拖入截图或检索历史生词本 |
+| 翻译当前剪贴板 | 可自定义 | 留空禁用，需要时可绑定如 `Alt+Q` |
 
-首次启动会自动弹出设置页，填入接口地址、API Key、模型名，点「保存并测试」验证连通即可使用。
+## 开发环境要求
 
-## 使用
-
-**复制翻译**
-
-1. 在任意应用中选中文本
-2. 连按三次 `Ctrl+C`（600ms 间隔内）
-3. 悬浮窗弹出：上半区微软翻译先出，下半区 AI 译文流式输出
-
-**截屏翻译**
-
-1. 按 `Alt+W`（可在设置中修改）呼出选区遮罩
-2. 拖动框选要翻译的屏幕区域，松开后截图交给视觉模型识别并翻译
-3. 右键或 `Esc` 取消选区
-
-截屏翻译要求所配置的模型支持图片输入；若接口报不支持图片，请更换视觉模型。
-
-悬浮窗按 `Esc` 或点 ✕ 关闭。
-
-## 配置说明
-
-| 设置项 | 说明 |
-| --- | --- |
-| 接口地址 | OpenAI 兼容的 Base URL，如 `https://api.openai.com/v1`、`https://api.deepseek.com/v1` |
-| API Key | 对应服务的密钥，仅存本地 |
-| 模型 | 如 `gpt-5.5`、`deepseek-v4-flash`、`qwen3.5-plus`、`glm-5` |
-| 系统提示词 | 决定翻译方向与风格，可一键恢复默认 |
-| 温度 | 默认 0.3；部分推理模型只接受 1 |
-| 微软机器翻译开关 | 关闭后悬浮窗恢复纯 AI 单区域 |
-
-配置文件位置：`%APPDATA%\com.echotrans.app\config.json`
-
-## 开发
-
-环境要求：Rust 1.77+、Node.js 18+、pnpm。
+- 本机与 Windows CI 共用 Node.js `26.5.1`、pnpm `11.18.0` 和 Rust `1.98.1`，版本分别由 `.node-version`、`package.json` 和 `rust-toolchain.toml` 固定。
 
 ```bash
 pnpm install
-pnpm tauri dev     # 开发运行
-pnpm tauri build   # 打包，产物在 src-tauri/target/release/bundle/
+pnpm typecheck     # TypeScript 7 类型检查
+pnpm test          # 前端 Vitest 单元测试
+pnpm build         # 前端 Vite 8 生产构建
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust 后端单元测试与模拟 HTTP 集成测试
+pnpm tauri dev     # 桌面开发运行
+pnpm tauri build   # 桌面生产打包
 ```
 
-## 发版
+## 发版流程
 
-应用内置基于 `tauri-plugin-updater` 的检查更新（设置 → 关于）。发版流程：
-
-1. 更新 `tauri.conf.json`、`Cargo.toml`、`package.json` 三处版本号
-2. 执行 `.\scripts\release.ps1`（需要 `%USERPROFILE%\.tauri\echotrans.key` 更新签名私钥，**丢失将无法向老用户推送更新，务必备份**）
-3. 创建 GitHub Release（tag `v<版本号>`），上传 setup.exe、msi 和 **latest.json**（自动更新清单，老版本靠它发现新版）
-
-## 常见问题
-
-**构建时报 `Are you sure you have RC.EXE in your $PATH`**
-
-机器上混装多版本 Windows SDK 时，`embed-resource` 可能探测不到资源编译器。新建 `src-tauri/.cargo/config.toml`（此文件不入库，属机器本地配置）：
-
-```toml
-[env]
-RC = 'C:\Program Files (x86)\Windows Kits\10\bin\<你的SDK版本>\x64\rc.exe'
-```
-
-**在某些窗口里三连 Ctrl+C 没反应**
-
-以管理员权限运行的程序会屏蔽普通权限进程的键盘钩子（Windows 权限隔离）。需要时以管理员身份运行 EchoTrans。
-
-**机翻区报错但 AI 正常**
-
-微软翻译走的是 Edge 浏览器的非官方公开接口，无官方 SLA；失效只影响机翻区，AI 通道完全独立。可在设置中关闭机翻。
+1. 将 `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 的 `echotrans` 根包同步为待发布版本。
+2. 发布提交推送到 `main` 后，按提交 SHA 监控 **Windows CI**，确认 RustSec 审计、前端检查与构建、Rust 测试、格式及 Clippy 全部通过。
+3. 在同一提交的干净 Windows x64 工作副本中，用 PowerShell 7.4+ 执行 `.\scripts\release.ps1`。脚本先运行无密钥门禁，再为 NSIS 和 MSI 生成更新签名及 `latest.json`。维护者也可在 `main` 手动运行 **Windows Release Build**，从该运行下载 `EchoTrans-windows-x64-release`。
+4. 核对 SHA-256 并完成上一版覆盖升级。在 `v<版本号>` 的 GitHub Release 草稿中先上传两个安装包，再上传 `latest.json`。核验后设为 Latest，用上一版客户端在「外观与诊断 → 检查更新」完成下载、验签和重启。
 
 ## 技术架构
 
-```
+```text
 src-tauri/src/
-├── hotkey.rs      # rdev 被动键盘监听，三连 Ctrl+C / 截屏快捷键检测与触发调度
-├── snip.rs        # 截屏选区：xcap 截取所选区域，编码后交视觉模型
-├── mt.rs          # 微软 Edge 翻译通道（JWT 缓存 + 方向判定）
-├── translator.rs  # OpenAI 兼容流式翻译（SSE 逐行解析）
-├── config.rs      # 配置读写
-├── tray.rs        # 系统托盘
-└── lib.rs         # 组装：窗口事件、命令注册
+├── domain.rs        # 强类型 DTO、枚举、默认场景与服务商预设
+├── config.rs        # v2 配置模型、旧版 v0.4.x 平滑迁移、恢复状态机与原子提交
+├── secrets.rs       # Windows DPAPI 凭据加密与内存清零
+├── atomic_file.rs   # Windows ReplaceFileW 原子文件写入
+├── language.rs      # 统一 BCP-47 语言检测（含中日韩区分）与路由决策
+├── transport.rs     # 代理感知连接池、超时预算与错误分类
+├── engines/         # 5 协议流式/非流式解析器、SSE 分帧与 <think>/reasoning 分离
+├── mt.rs            # 微软 Edge 快速机翻（并发 singleflight 刷新 JWT）
+├── storage.rs       # SQLite (WAL + secure_delete + FTS5 + 短词索引) 历史/收藏/缓存
+├── orchestrator.rs  # 会话状态机、单调 seq 通道与 CancellationToken 生命周期
+├── service.rs       # 翻译任务编排、自动复制防循环与缓存治理
+├── platform/        # 左右修饰键状态机、冻结帧截屏引擎、托盘与脱敏诊断
+└── ipc/             # 26 个 Tauri 命令与窗口身份最小权限校验
 
 src/
-├── popup.ts       # 悬浮窗：双区域渲染、流式追加
-└── settings.ts    # 设置页
+├── shared/          # TS 强类型契约、IPC 通道桥接、安全 Markdown、TTS、浏览器预览 Mock
+├── styles/          # Echo Studio 双主题令牌（Daylight Folio & Obsidian Ink）
+├── components/      # 矢量品牌标志、安全 Markdown 视图、快捷键录制器、双通道译文面板
+├── popup/           # 悬浮译窗应用
+├── studio/          # 6 视图主工作台（翻译台/历史/服务商路由/场景/快捷键行为/外观诊断）
+└── snip/            # 冻结帧交互式截屏选区器
 ```
 
-## 更换图标
+## 配置文件位置
 
-准备 1024x1024 的 `app-icon.png` 放项目根目录，执行 `pnpm tauri icon`，全部尺寸（exe / 托盘 / 安装器）自动重新生成。
+`%APPDATA%\com.echotrans.app\`（包含 `config.json`、`secrets.dpapi.json`、`history.sqlite3`）。
