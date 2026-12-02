@@ -60,7 +60,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFGMjU3RTI2MzFBNDY0RkUKUldUK1pLUXhKbjRscjZLUk1DenR4azBZTSsxTkhCVzBSWFA0WitOcC8xeUp5WXphU3Y4UytvamsK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE1MkUwMzA0NjQ3QjA1QzEKUldUQkJYdGtCQU11cFhocytVcG5ZM1AvTm1XcXVoS1F5Y29yNG8zbHR4Z0pJdThmUk1CMzNIWEUK",
       "endpoints": [
         "https://github.com/wanwan-doudou/EchoTrans/releases/latest/download/latest.json"
       ]
