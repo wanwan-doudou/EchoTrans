@@ -121,8 +121,8 @@ async fn damaged_or_future_settings_send_neither_mt_nor_ai() {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
         svc.machine = Machine::new(
-            format!("{url}/auth").parse().unwrap(),
-            format!("{url}/mt").parse().unwrap(),
+            format!("{url}/edge").parse().unwrap(),
+            format!("{url}/google").parse().unwrap(),
         );
         configure(&svc, &url, true);
         let snap = run(&svc, false).await;
@@ -144,8 +144,8 @@ async fn running_request_respects_clear_history_and_both_engines_use_same_target
     let url = format!("http://{}", l.local_addr().unwrap());
     configure(&svc, &url, true);
     svc.machine = Machine::new(
-        format!("{url}/auth").parse().unwrap(),
         format!("{url}/mt").parse().unwrap(),
+        format!("{url}/google").parse().unwrap(),
     );
     let svc = std::sync::Arc::new(svc);
     let (incoming, ready) = oneshot::channel();
@@ -154,12 +154,10 @@ async fn running_request_respects_clear_history_and_both_engines_use_same_target
         let mut incoming = Some(incoming);
         let mut go = Some(go);
         let mut joins = Vec::new();
-        for _ in 0..3 {
+        for _ in 0..2 {
             let (mut s, _) = l.accept().await.unwrap();
             let req = request(&mut s).await;
-            if req.headers.starts_with("GET /auth") {
-                respond(&mut s, 200, "text/plain", b"fixture-jwt").await;
-            } else if req.headers.starts_with("POST /mt?to=fr ") {
+            if req.headers.starts_with("POST /mt?to=fr ") {
                 respond(
                     &mut s,
                     200,

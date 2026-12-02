@@ -325,12 +325,6 @@
   grid-column: span 2;
 }
 
-.inline-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* ---- Providers Master-Detail ---- */
 .providers-grid {
   display: grid;

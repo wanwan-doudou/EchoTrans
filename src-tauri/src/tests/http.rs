@@ -23,6 +23,7 @@ use tokio_util::sync::CancellationToken;
 
 pub(super) struct Request {
     pub(super) headers: String,
+    pub(super) raw_body: String,
     pub(super) body: Value,
 }
 pub(super) async fn request(s: &mut TcpStream) -> Request {
@@ -47,12 +48,18 @@ pub(super) async fn request(s: &mut TcpStream) -> Request {
         assert!(n > 0);
         bytes.extend_from_slice(&buf[..n]);
     }
+    let slice = &bytes[end..end + size];
+    let raw_body = String::from_utf8_lossy(slice).into_owned();
     let body = if size == 0 {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes[end..end + size]).unwrap()
+        serde_json::from_slice(slice).unwrap_or(Value::Null)
     };
-    Request { headers, body }
+    Request {
+        headers,
+        raw_body,
+        body,
+    }
 }
 pub(super) async fn respond(s: &mut TcpStream, status: u16, mime: &str, body: &[u8]) {
     s.write_all(format!("HTTP/1.1 {status} Test\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).as_bytes()).await.unwrap();
@@ -459,21 +466,21 @@ async fn malformed_and_unfinished_streams_are_failures() {
     }
 }
 #[tokio::test]
-async fn edge_singleflight_reuses_token_and_restores_layout() {
+async fn edge_direct_translatetext_batches_and_restores_layout() {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
-    let auth = Arc::new(AtomicUsize::new(0));
-    let count = auth.clone();
+    let google_hits = Arc::new(AtomicUsize::new(0));
+    let gh = google_hits.clone();
     let h = tokio::spawn(async move {
-        for _ in 0..3 {
+        for _ in 0..2 {
             let (mut s, _) = l.accept().await.unwrap();
-            let request = request(&mut s).await;
-            if request.headers.starts_with("GET /auth") {
-                count.fetch_add(1, Ordering::SeqCst);
-                respond(&mut s, 200, "text/plain", b"test-jwt").await;
+            let req = request(&mut s).await;
+            if req.headers.starts_with("POST /google") {
+                gh.fetch_add(1, Ordering::SeqCst);
+                respond(&mut s, 500, "text/plain", b"unexpected").await;
             } else {
-                assert!(request.headers.starts_with("POST /translate?to=zh-Hant "));
-                assert_eq!(request.body, json!([{"Text":"one"},{"Text":"two"}]));
+                assert!(req.headers.starts_with("POST /edge?to=zh-Hant "));
+                assert_eq!(req.body, json!(["one", "two"]));
                 respond(
                     &mut s,
                     200,
@@ -485,8 +492,8 @@ async fn edge_singleflight_reuses_token_and_restores_layout() {
         }
     });
     let machine = Machine::new(
-        format!("{url}/auth").parse().unwrap(),
-        format!("{url}/translate").parse().unwrap(),
+        format!("{url}/edge").parse().unwrap(),
+        format!("{url}/google").parse().unwrap(),
     );
     let client = http();
     let token = CancellationToken::new();
@@ -499,10 +506,68 @@ async fn edge_singleflight_reuses_token_and_restores_layout() {
         )
     };
     let (a, b) = tokio::join!(translate(), translate());
-    assert_eq!(a.unwrap(), "\t ONE  \r\n  \r\n  TWO\n");
-    assert_eq!(b.unwrap(), "\t ONE  \r\n  \r\n  TWO\n");
+    let a = a.unwrap();
+    let b = b.unwrap();
+    assert_eq!(a.text, "\t ONE  \r\n  \r\n  TWO\n");
+    assert_eq!(a.label, "微软翻译");
+    assert_eq!(b.text, "\t ONE  \r\n  \r\n  TWO\n");
     h.await.unwrap();
-    assert_eq!(auth.load(Ordering::SeqCst), 1);
+    assert_eq!(google_hits.load(Ordering::SeqCst), 0);
+}
+#[tokio::test]
+async fn edge_failure_falls_back_to_google_gtx_and_preserves_layout() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let h = tokio::spawn(async move {
+        for _ in 0..2 {
+            let (mut s, _) = l.accept().await.unwrap();
+            let req = request(&mut s).await;
+            if req.headers.starts_with("POST /edge?to=zh-Hans ") {
+                respond(&mut s, 404, "text/plain", b"not found").await;
+            } else {
+                assert!(req.headers.starts_with("POST /google?tl=zh-CN "));
+                assert!(
+                    req.headers
+                        .to_ascii_lowercase()
+                        .contains("application/x-www-form-urlencoded")
+                );
+                assert_eq!(req.raw_body, "q=one%0Atwo");
+                respond(
+                    &mut s,
+                    200,
+                    "application/json",
+                    r#"[[["一\n","one\n",null,null,10],["二","two",null,null,10]],null,"en"]"#
+                        .as_bytes(),
+                )
+                .await;
+            }
+        }
+    });
+    let machine = Machine::new(
+        format!("{url}/edge").parse().unwrap(),
+        format!("{url}/google").parse().unwrap(),
+    );
+    let out = machine
+        .translate(
+            &http(),
+            "\t one  \r\n  \r\n  two\n",
+            LanguageCode::ZhCn,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.text, "\t 一  \r\n  \r\n  二\n");
+    assert_eq!(out.label, "Google 翻译");
+    h.await.unwrap();
+
+    // 取消状态绝不触发 Google 兜底请求。
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    let err = machine
+        .translate(&http(), "hello", LanguageCode::ZhCn, &cancelled)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "cancelled");
 }
 #[test]
 fn provider_plain_http_is_limited_to_the_explicit_local_hosts() {

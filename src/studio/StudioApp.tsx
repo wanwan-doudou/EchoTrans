@@ -141,36 +141,48 @@ export const StudioApp: React.FC = () => {
 
     let active = true;
     let dispose: (() => void) | undefined;
-    void ipc
-      .attachSession(
-        (initial) => {
-          if (!active) return;
-          setSession({
-            sessionId: initial.sessionId,
-            lastSeq: initial.watermark,
-            snapshot: initial.activeSnapshot,
-            preferences: initial.preferences,
-          });
-        },
-        (envelope) => {
-          if (!active) return;
-          setSession((prev) => reduceSessionEvent(prev, envelope));
-          if (envelope.payload.type === "preferencesChanged") {
-            const prefs = envelope.payload.preferences;
-            applyDocumentAppearance(prefs.theme, prefs.fontScale);
-            // 同步后端最新 settings 快照与 revision，防止托盘改动偏好后保存时发生 revision_conflict
-            void refreshSettings();
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const retryDelays = [120, 300, 600];
+
+    const connect = (attempt: number) => {
+      void ipc
+        .attachSession(
+          (initial) => {
+            if (!active) return;
+            setSession({
+              sessionId: initial.sessionId,
+              lastSeq: initial.watermark,
+              snapshot: initial.activeSnapshot,
+              preferences: initial.preferences,
+            });
+          },
+          (envelope) => {
+            if (!active) return;
+            setSession((prev) => reduceSessionEvent(prev, envelope));
+            if (envelope.payload.type === "preferencesChanged") {
+              const prefs = envelope.payload.preferences;
+              applyDocumentAppearance(prefs.theme, prefs.fontScale);
+              // 同步后端最新 settings 快照与 revision，防止托盘改动偏好后保存时发生 revision_conflict
+              void refreshSettings();
+            }
+          },
+        )
+        .then((attached) => {
+          if (!active) {
+            attached.dispose();
+            return;
           }
-        },
-      )
-      .then((attached) => {
-        if (!active) {
-          attached.dispose();
-          return;
-        }
-        dispose = attached.dispose;
-      })
-      .catch(() => undefined);
+          dispose = attached.dispose;
+        })
+        .catch(() => {
+          if (!active) return;
+          if (attempt < retryDelays.length) {
+            retryTimer = setTimeout(() => connect(attempt + 1), retryDelays[attempt]);
+          }
+        });
+    };
+
+    connect(0);
 
     let unlistenNav: (() => void) | undefined;
     if (isTauriRuntime()) {
@@ -196,6 +208,7 @@ export const StudioApp: React.FC = () => {
 
     return () => {
       active = false;
+      clearTimeout(retryTimer);
       dispose?.();
       unlistenNav?.();
     };

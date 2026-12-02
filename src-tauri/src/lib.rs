@@ -68,6 +68,10 @@ pub fn run() {
                 c.config.paused() || c.config.current.routing.text_provider_id.is_none()
             };
             app.manage(service);
+            // 必须在 Service 注册完成后再创建窗口，防止前端在 .setup() 结束前抢跑调用 session_attach。
+            for window_config in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), window_config)?.build()?;
+            }
             tray::create(app.handle())?;
             hotkey::start(app.handle().clone());
             if open {

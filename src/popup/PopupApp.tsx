@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   CornerDownLeft,
   EyeOff,
+  PenLine,
   Pin,
   PinOff,
   Scissors,
@@ -56,37 +57,49 @@ export const PopupApp: React.FC = () => {
   useEffect(() => {
     let active = true;
     let dispose: (() => void) | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const retryDelays = [120, 300, 600];
 
-    void ipc
-      .attachSession(
-        (initial) => {
+    const connect = (attempt: number) => {
+      void ipc
+        .attachSession(
+          (initial) => {
+            if (!active) return;
+            applyDocumentAppearance(initial.preferences.theme, initial.preferences.fontScale);
+            setSession({
+              sessionId: initial.sessionId,
+              lastSeq: initial.watermark,
+              snapshot: initial.activeSnapshot,
+              preferences: initial.preferences,
+            });
+          },
+          (envelope) => {
+            if (!active) return;
+            setSession((prev) => reduceSessionEvent(prev, envelope));
+          },
+        )
+        .then((attached) => {
+          if (!active) {
+            attached.dispose();
+            return;
+          }
+          dispose = attached.dispose;
+        })
+        .catch((err) => {
           if (!active) return;
-          applyDocumentAppearance(initial.preferences.theme, initial.preferences.fontScale);
-          setSession({
-            sessionId: initial.sessionId,
-            lastSeq: initial.watermark,
-            snapshot: initial.activeSnapshot,
-            preferences: initial.preferences,
-          });
-        },
-        (envelope) => {
-          if (!active) return;
-          setSession((prev) => reduceSessionEvent(prev, envelope));
-        },
-      )
-      .then((attached) => {
-        if (!active) {
-          attached.dispose();
-          return;
-        }
-        dispose = attached.dispose;
-      })
-      .catch((err) => {
-        showToast(`连接会话失败：${formatError(err)}`, "err");
-      });
+          if (attempt < retryDelays.length) {
+            retryTimer = setTimeout(() => connect(attempt + 1), retryDelays[attempt]);
+            return;
+          }
+          showToast(`连接会话失败：${formatError(err)}`, "err");
+        });
+    };
+
+    connect(0);
 
     return () => {
       active = false;
+      clearTimeout(retryTimer);
       dispose?.();
       stopSpeaking();
     };
@@ -400,14 +413,23 @@ export const PopupApp: React.FC = () => {
           <BrandMark size={34} />
           <div className="empty-state-title">随时开始即时翻译</div>
           <div className="empty-state-desc">
-            在任意应用中选中文本连按三次 <span className="kbd">Ctrl+C</span>，或点击顶部栏直接输入。
+            在任意应用中选中文本连按三次 <span className="kbd">Ctrl+C</span>，或使用下方快捷方式开始。
           </div>
-          <div className="inline-row" style={{ marginTop: 8 }}>
-            <button type="button" className="btn sm primary" onClick={handleOpenEditor}>
-              直接输入文本
+          <div className="empty-state-actions">
+            <button
+              type="button"
+              className="btn primary popup-empty-btn"
+              onClick={handleOpenEditor}
+            >
+              <PenLine size={13} />
+              <span>直接输入文本</span>
             </button>
-            <button type="button" className="btn sm" onClick={() => void ipc.startSnip()}>
-              <Scissors size={12} />
+            <button
+              type="button"
+              className="btn popup-empty-btn"
+              onClick={() => void ipc.startSnip()}
+            >
+              <Scissors size={13} />
               <span>截屏翻译</span>
             </button>
           </div>

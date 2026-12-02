@@ -487,7 +487,10 @@ impl Service {
             let result = if let Some(reason) = &job.paused {
                 Err(Failure::config(reason.clone()))
             } else if let Some(text) = job.cached.as_ref().and_then(|v| v.machine.as_deref()) {
-                Ok(text.into())
+                Ok(crate::mt::MachineOutput {
+                    text: text.into(),
+                    label: "微软翻译",
+                })
             } else {
                 self.machine
                     .translate(&job.http, &job.source, job.target, &job.ticket.machine)
@@ -495,7 +498,14 @@ impl Service {
             };
             finish(
                 lane,
-                result.map(|v| delta(lane, &v, "")),
+                result.map(|v| {
+                    if let Ok(mut c) = self.lock()
+                        && let Some(s) = c.sessions.worker(id)
+                    {
+                        s.set_label(id, lane, v.label);
+                    }
+                    delta(lane, &v.text, "");
+                }),
                 job.cached.is_some(),
             );
         };

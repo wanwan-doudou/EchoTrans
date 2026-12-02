@@ -238,6 +238,7 @@ fn capabilities_and_packaged_window_configuration_match_ipc_roles() {
             .iter()
             .find(|w| w["label"] == name)
             .unwrap();
+        assert_eq!(w["create"], false);
         assert_eq!(w["visible"], false);
         if name == "settings" {
             assert_eq!(w["dragDropEnabled"], false);

@@ -148,6 +148,16 @@ impl Session {
             self.emit(Some(id.into()), payload);
         }
     }
+    pub fn set_label(&mut self, id: &str, lane: LaneId, label: &str) {
+        if !self.live(id) {
+            return;
+        }
+        if let Some(l) = self.snapshot.as_mut().and_then(|s| s.lanes.get_mut(lane))
+            && !l.terminal()
+        {
+            l.label = label.into();
+        }
+    }
     pub fn delta(&mut self, id: &str, lane: LaneId, text: &str, reasoning: &str) {
         if !self.live(id) {
             return;

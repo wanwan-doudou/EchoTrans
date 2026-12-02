@@ -1,6 +1,6 @@
 [package]
 name = "echotrans"
-version = "2.0.0"
+version = "2.0.1"
 description = "EchoTrans 桌面翻译工作台"
 authors = ["doudou"]
 edition = "2024"
