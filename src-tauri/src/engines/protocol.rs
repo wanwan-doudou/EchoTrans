@@ -1,6 +1,6 @@
 use super::Input;
 use crate::{
-    domain::{ProtocolKind, Provider},
+    domain::{ProtocolKind, Provider, ReasoningEffort},
     transport::{Failure, Frame, provider_url},
 };
 use reqwest::{RequestBuilder, Url};
@@ -84,6 +84,16 @@ pub(super) fn authorize(
         _ => req.bearer_auth(key),
     }
 }
+fn active_budget(effort: ReasoningEffort) -> Option<u64> {
+    match effort {
+        ReasoningEffort::Minimal => Some(1024),
+        ReasoningEffort::Low => Some(2048),
+        ReasoningEffort::Medium => Some(4096),
+        ReasoningEffort::High => Some(8192),
+        ReasoningEffort::None | ReasoningEffort::Default => None,
+    }
+}
+
 pub(super) fn body(input: &Input, probe: bool) -> Value {
     let Input {
         provider,
@@ -92,6 +102,7 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
         text,
         image,
         temperature,
+        reasoning_effort,
         ..
     } = input;
     let data_url = || {
@@ -99,7 +110,15 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
             .as_ref()
             .map(|i| format!("data:{};base64,{}", i.mime, i.data))
     };
-    let max = if probe { 64 } else { 4096 };
+    let max = if probe {
+        if active_budget(*reasoning_effort).is_some() {
+            1024
+        } else {
+            64
+        }
+    } else {
+        4096
+    };
     match provider.protocol {
         ProtocolKind::OpenaiChat => {
             let content = if image.is_some() {
@@ -111,6 +130,9 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
                 json!(text)
             };
             let mut v = json!({"model":model,"temperature":temperature,"stream":true,"messages":[{"role":"system","content":system},{"role":"user","content":content}]});
+            if *reasoning_effort != ReasoningEffort::Default {
+                v["reasoning_effort"] = reasoning_effort.as_str().into();
+            }
             if probe {
                 let limit = if provider.preset_id == "openai" {
                     "max_completion_tokens"
@@ -127,6 +149,9 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
                 parts.push(json!({"type":"input_image","image_url":data_url()}));
             }
             let mut v = json!({"model":model,"stream":true,"instructions":system,"temperature":temperature,"input":[{"role":"user","content":parts}]});
+            if *reasoning_effort != ReasoningEffort::Default {
+                v["reasoning"] = json!({"effort":reasoning_effort.as_str()});
+            }
             if probe {
                 v["max_output_tokens"] = max.into();
             }
@@ -137,7 +162,21 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
             if let Some(i) = image {
                 parts.push(json!({"type":"image","source":{"type":"base64","media_type":i.mime,"data":i.data}}));
             }
-            json!({"model":model,"system":system,"max_tokens":max,"temperature":temperature,"stream":true,"messages":[{"role":"user","content":parts}]})
+            let mut v = json!({"model":model,"system":system,"max_tokens":max,"stream":true,"messages":[{"role":"user","content":parts}]});
+            match reasoning_effort {
+                ReasoningEffort::Default => v["temperature"] = (*temperature).into(),
+                ReasoningEffort::None => {
+                    v["temperature"] = (*temperature).into();
+                    v["thinking"] = json!({"type":"disabled"});
+                }
+                effort => {
+                    let budget =
+                        active_budget(*effort).expect("active reasoning effort has a budget");
+                    v["max_tokens"] = (budget + if probe { 256 } else { 4096 }).into();
+                    v["thinking"] = json!({"type":"enabled","budget_tokens":budget});
+                }
+            }
+            v
         }
         ProtocolKind::Gemini => {
             let mut parts = vec![json!({"text":text})];
@@ -146,7 +185,18 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
             }
             let mut gen_cfg = json!({"temperature":temperature});
             if probe {
-                gen_cfg["maxOutputTokens"] = max.into();
+                gen_cfg["maxOutputTokens"] = active_budget(*reasoning_effort)
+                    .map_or(max, |budget| budget + 256)
+                    .into();
+            }
+            match reasoning_effort {
+                ReasoningEffort::Default => {}
+                ReasoningEffort::None => gen_cfg["thinkingConfig"] = json!({"thinkingBudget":0}),
+                effort => {
+                    let budget =
+                        active_budget(*effort).expect("active reasoning effort has a budget");
+                    gen_cfg["thinkingConfig"] = json!({"thinkingBudget":budget});
+                }
             }
             json!({"systemInstruction":{"parts":[{"text":system}]},"contents":[{"role":"user","parts":parts}],"generationConfig":gen_cfg})
         }
@@ -159,7 +209,145 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
             if probe {
                 options["num_predict"] = max.into();
             }
-            json!({"model":model,"stream":true,"messages":[{"role":"system","content":system},user],"options":options})
+            let mut v = json!({"model":model,"stream":true,"messages":[{"role":"system","content":system},user],"options":options});
+            match reasoning_effort {
+                ReasoningEffort::Default => {}
+                ReasoningEffort::None => v["think"] = json!(false),
+                ReasoningEffort::Minimal | ReasoningEffort::Low => v["think"] = json!("low"),
+                ReasoningEffort::Medium => v["think"] = json!("medium"),
+                ReasoningEffort::High => v["think"] = json!("high"),
+            }
+            v
+        }
+    }
+}
+
+#[cfg(test)]
+mod reasoning_body_tests {
+    use super::{active_budget, body};
+    use crate::{domain::*, engines::Input};
+    use serde_json::json;
+
+    fn input(protocol: ProtocolKind, effort: ReasoningEffort) -> Input {
+        let mut provider = provider_presets().remove(0);
+        provider.protocol = protocol;
+        provider.reasoning_effort = effort;
+        Input {
+            provider,
+            model: "test-model".into(),
+            secret: None,
+            temperature: 0.3,
+            reasoning_effort: effort,
+            system: "system".into(),
+            text: "hello".into(),
+            image: None,
+        }
+    }
+
+    #[test]
+    fn every_protocol_maps_all_reasoning_efforts() {
+        use ProtocolKind::*;
+        use ReasoningEffort::*;
+        for protocol in [OpenaiChat, OpenaiResponses, Anthropic, Gemini, Ollama] {
+            for effort in [None, Default, Minimal, Low, Medium, High] {
+                let request = body(&input(protocol, effort), false);
+                match protocol {
+                    OpenaiChat => {
+                        if effort == Default {
+                            assert!(request.get("reasoning_effort").is_none());
+                        } else {
+                            assert_eq!(request["reasoning_effort"], effort.as_str());
+                        }
+                    }
+                    OpenaiResponses => {
+                        if effort == Default {
+                            assert!(request.get("reasoning").is_none());
+                        } else {
+                            assert_eq!(request["reasoning"]["effort"], effort.as_str());
+                        }
+                    }
+                    Anthropic => match effort {
+                        Default => {
+                            assert!(request.get("thinking").is_none());
+                            assert_eq!(request["temperature"], 0.3);
+                            assert_eq!(request["max_tokens"], 4096);
+                        }
+                        None => {
+                            assert_eq!(request["thinking"], json!({"type":"disabled"}));
+                            assert_eq!(request["temperature"], 0.3);
+                            assert_eq!(request["max_tokens"], 4096);
+                        }
+                        Minimal | Low | Medium | High => {
+                            let budget = active_budget(effort).unwrap();
+                            assert_eq!(request["thinking"]["type"], "enabled");
+                            assert_eq!(request["thinking"]["budget_tokens"], budget);
+                            assert!(request.get("temperature").is_none());
+                            assert_eq!(request["max_tokens"], budget + 4096);
+                        }
+                    },
+                    Gemini => match effort {
+                        Default => {
+                            assert!(request["generationConfig"].get("thinkingConfig").is_none())
+                        }
+                        None => assert_eq!(
+                            request["generationConfig"]["thinkingConfig"]["thinkingBudget"],
+                            0
+                        ),
+                        Minimal | Low | Medium | High => assert_eq!(
+                            request["generationConfig"]["thinkingConfig"]["thinkingBudget"],
+                            active_budget(effort).unwrap()
+                        ),
+                    },
+                    Ollama => match effort {
+                        Default => assert!(request.get("think").is_none()),
+                        None => assert_eq!(request["think"], false),
+                        Minimal | Low => assert_eq!(request["think"], "low"),
+                        Medium => assert_eq!(request["think"], "medium"),
+                        High => assert_eq!(request["think"], "high"),
+                    },
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn reasoning_probes_get_room_for_thought_tokens() {
+        use ProtocolKind::*;
+        use ReasoningEffort::*;
+        for protocol in [OpenaiChat, OpenaiResponses, Gemini, Ollama] {
+            for effort in [Minimal, Low, Medium, High] {
+                let request = body(&input(protocol, effort), true);
+                match protocol {
+                    OpenaiChat => assert_eq!(request["max_completion_tokens"], 1024),
+                    OpenaiResponses => assert_eq!(request["max_output_tokens"], 1024),
+                    Gemini => assert_eq!(
+                        request["generationConfig"]["maxOutputTokens"],
+                        active_budget(effort).unwrap() + 256
+                    ),
+                    Ollama => assert_eq!(request["options"]["num_predict"], 1024),
+                    Anthropic => unreachable!(),
+                }
+            }
+        }
+        for effort in [None, Default] {
+            for protocol in [OpenaiChat, OpenaiResponses, Gemini, Ollama] {
+                let request = body(&input(protocol, effort), true);
+                match protocol {
+                    OpenaiChat => assert_eq!(request["max_completion_tokens"], 64),
+                    OpenaiResponses => assert_eq!(request["max_output_tokens"], 64),
+                    Gemini => assert_eq!(request["generationConfig"]["maxOutputTokens"], 64),
+                    Ollama => assert_eq!(request["options"]["num_predict"], 64),
+                    Anthropic => unreachable!(),
+                }
+            }
+            let anthropic = body(&input(Anthropic, effort), true);
+            assert_eq!(anthropic["max_tokens"], 64);
+        }
+        for effort in [Minimal, Low, Medium, High] {
+            let request = body(&input(Anthropic, effort), true);
+            let budget = active_budget(effort).unwrap();
+            assert_eq!(request["max_tokens"], budget + 256);
+            assert!(request.get("temperature").is_none());
         }
     }
 }

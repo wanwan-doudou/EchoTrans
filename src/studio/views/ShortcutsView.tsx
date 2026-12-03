@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Save, ShieldAlert } from "lucide-react";
 import { ShortcutRecorder } from "../../components/ShortcutRecorder";
+import { Select } from "../../components/Select";
 import { formatError } from "../../shared/hooks";
 import { ipc } from "../../shared/ipc";
 import { LANGUAGE_OPTIONS, validateHotkeyString } from "../../shared/presets";
@@ -214,20 +215,13 @@ export const ShortcutsView: React.FC<ShortcutsViewProps> = ({
                 所有通道（微软机翻与 AI）共享同一目标语种，弹窗内可随时临时覆盖。
               </div>
             </div>
-            <select
-              className="select"
+            <Select
+              aria-label="默认目标语言"
               style={{ width: 200 }}
               value={behavior.defaultTargetLang}
-              onChange={(e) =>
-                setBehavior((b) => ({ ...b, defaultTargetLang: e.target.value as LanguageCode }))
-              }
-            >
-              {LANGUAGE_OPTIONS.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.label}
-                </option>
-              ))}
-            </select>
+              options={LANGUAGE_OPTIONS.map((lang) => ({ value: lang.code, label: lang.label }))}
+              onChange={(value) => setBehavior((b) => ({ ...b, defaultTargetLang: value as LanguageCode }))}
+            />
           </div>
 
           <div className="setting-row">

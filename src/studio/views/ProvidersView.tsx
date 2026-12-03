@@ -14,10 +14,12 @@ import {
 } from "lucide-react";
 import { formatError } from "../../shared/hooks";
 import { ipc } from "../../shared/ipc";
-import { PROTOCOL_OPTIONS, PROVIDER_PRESETS } from "../../shared/presets";
+import { PROTOCOL_OPTIONS, PROVIDER_PRESETS, REASONING_EFFORT_OPTIONS } from "../../shared/presets";
+import { Select } from "../../components/Select";
 import type {
   ModelRoutingDto,
   ProtocolKind,
+  ReasoningEffort,
   ProviderDto,
   ProviderInputDto,
   ProviderProbeResultDto,
@@ -39,6 +41,7 @@ interface ProviderDraft {
   baseUrl: string;
   defaultModel: string;
   temperature: string;
+  reasoningEffort: ReasoningEffort;
   enabled: boolean;
   hasSecret: boolean;
   secretMask: string | null;
@@ -56,6 +59,7 @@ function toDraft(p: ProviderDto): ProviderDraft {
     baseUrl: p.baseUrl,
     defaultModel: p.defaultModel,
     temperature: String(p.temperature),
+    reasoningEffort: p.reasoningEffort ?? "none",
     enabled: p.enabled,
     hasSecret: p.hasSecret,
     secretMask: p.secretMask,
@@ -75,6 +79,7 @@ function fromPreset(presetId: string): ProviderDraft {
     baseUrl: preset.baseUrl,
     defaultModel: preset.defaultModel,
     temperature: "0.3",
+    reasoningEffort: "none",
     enabled: true,
     hasSecret: false,
     secretMask: null,
@@ -132,6 +137,7 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
       baseUrl: draft.baseUrl.trim(),
       defaultModel: draft.defaultModel.trim(),
       temperature: temp,
+      reasoningEffort: draft.reasoningEffort,
       enabled: draft.enabled,
       secretAction,
       secretValue,
@@ -259,12 +265,13 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
               <label className="field-label" htmlFor="route-text-provider">
                 文本翻译服务商
               </label>
-              <select
+              <Select
                 id="route-text-provider"
-                className="select"
+                aria-label="文本翻译服务商"
                 value={routing.textProviderId ?? ""}
-                onChange={(e) => {
-                  const id = e.target.value || null;
+                options={[{ value: "", label: "未选择" }, ...settings.providers.map((p) => ({ value: p.id, label: p.name }))]}
+                onChange={(value) => {
+                  const id = value || null;
                   const found = settings.providers.find((p) => p.id === id);
                   setRouting((prev) => ({
                     ...prev,
@@ -272,14 +279,7 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
                     textModel: found?.defaultModel ?? prev.textModel,
                   }));
                 }}
-              >
-                <option value="">未选择</option>
-                {settings.providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
@@ -317,12 +317,13 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
                   </button>
                 )}
               </div>
-              <select
+              <Select
                 id="route-vision-provider"
-                className="select"
+                aria-label="截屏视觉服务商"
                 value={routing.visionProviderId ?? ""}
-                onChange={(e) => {
-                  const id = e.target.value || null;
+                options={[{ value: "", label: "未配置（停用截屏视觉）" }, ...settings.providers.map((p) => ({ value: p.id, label: p.name }))]}
+                onChange={(value) => {
+                  const id = value || null;
                   const found = settings.providers.find((p) => p.id === id);
                   setRouting((prev) => ({
                     ...prev,
@@ -330,14 +331,7 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
                     visionModel: found?.defaultModel ?? "",
                   }));
                 }}
-              >
-                <option value="">未配置（停用截屏视觉）</option>
-                {settings.providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
@@ -473,20 +467,15 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
                   <label className="field-label" htmlFor="prov-protocol">
                     接口协议
                   </label>
-                  <select
+                  <Select
                     id="prov-protocol"
-                    className="select"
+                    aria-label="接口协议"
                     value={draft.protocol}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, protocol: e.target.value as ProtocolKind }))
+                    options={PROTOCOL_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label, description: opt.hint }))}
+                    onChange={(value) =>
+                      setDraft((d) => ({ ...d, protocol: value as ProtocolKind }))
                     }
-                  >
-                    {PROTOCOL_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div className="form-span-2">
@@ -556,7 +545,7 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
                   </div>
                 </div>
 
-                <div>
+                <div className="form-span-2">
                   <label className="field-label" htmlFor="prov-model">
                     默认模型
                   </label>
@@ -601,6 +590,19 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
                     value={draft.temperature}
                     onChange={(e) => setDraft((d) => ({ ...d, temperature: e.target.value }))}
                   />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="prov-reasoning">
+                    推理强度
+                  </label>
+                  <Select
+                    id="prov-reasoning"
+                    aria-label="推理强度"
+                    value={draft.reasoningEffort}
+                    options={REASONING_EFFORT_OPTIONS}
+                    onChange={(value) => setDraft((d) => ({ ...d, reasoningEffort: value as ReasoningEffort }))}
+                  />
+                  <div className="field-hint">仅对支持推理的模型和协议生效。</div>
                 </div>
               </div>
 

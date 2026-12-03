@@ -166,6 +166,7 @@ fn cache_key_includes_every_routing_input_and_unambiguous_boundaries() {
         target: LanguageCode::Ja,
         scenario: "c",
         provider: &p,
+        reasoning_effort: ReasoningEffort::None,
         model: "m",
         prompt: "p",
         temperature: 0.3,
@@ -195,6 +196,10 @@ fn cache_key_includes_every_routing_input_and_unambiguous_boundaries() {
             ..key
         },
         CacheKey { model: "m2", ..key },
+        CacheKey {
+            reasoning_effort: ReasoningEffort::Low,
+            ..key
+        },
         CacheKey {
             prompt: "new",
             ..key

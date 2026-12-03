@@ -22,6 +22,34 @@ macro_rules! wire_enum {
 wire_enum!(ThemeMode { System=>"system", Light=>"light", Dark=>"dark" });
 wire_enum!(FontScale { Sm=>"sm", Md=>"md", Lg=>"lg" });
 wire_enum!(ProtocolKind { OpenaiChat=>"openai_chat", OpenaiResponses=>"openai_responses", Anthropic=>"anthropic", Gemini=>"gemini", Ollama=>"ollama" });
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ReasoningEffort {
+    #[default]
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "minimal")]
+    Minimal,
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "default")]
+    Default,
+}
+impl ReasoningEffort {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Default => "default",
+        }
+    }
+}
 wire_enum!(ProxyMode { System=>"system", Direct=>"direct", Manual=>"manual" });
 wire_enum!(SnipBehavior { Confirm=>"confirm", Instant=>"instant" });
 wire_enum!(SourceKind { Selection=>"selection", Clipboard=>"clipboard", Snip=>"snip", Workbench=>"workbench" });
@@ -44,6 +72,8 @@ pub struct ScenarioDto {
     pub description: String,
     pub system_prompt: String,
     pub temperature: Option<f64>,
+    #[serde(default)]
+    pub reasoning_effort: Option<ReasoningEffort>,
     pub builtin: bool,
     pub supports_image: bool,
 }
@@ -57,7 +87,7 @@ pub fn default_scenarios() -> Vec<ScenarioDto> {
         ("ocr","仅提文字","精准识别截图中的纯文本、表格或代码，不做翻译","请精准提取图片中的全部文字内容，严格保持原有的段落换行、代码缩进与表格结构（表格可用 Markdown 表格表示）。忽略窗口边框与无关装饰元素，不要翻译，不要添加解释。",0.1,true),
     ].into_iter().map(|(id,name,description,prompt,temperature,image)| ScenarioDto {
         id:id.into(), name:name.into(), description:description.into(), system_prompt:prompt.into(),
-        temperature:Some(temperature), builtin:true, supports_image:image,
+        temperature:Some(temperature), reasoning_effort:None, builtin:true, supports_image:image,
     }).collect()
 }
 
@@ -71,6 +101,8 @@ pub struct Provider {
     pub base_url: String,
     pub default_model: String,
     pub temperature: f64,
+    #[serde(default)]
+    pub reasoning_effort: ReasoningEffort,
     pub enabled: bool,
 }
 
@@ -151,6 +183,7 @@ pub fn provider_presets() -> Vec<Provider> {
         base_url: base.into(),
         default_model: model.into(),
         temperature: 0.3,
+        reasoning_effort: ReasoningEffort::None,
         enabled: true,
     })
     .collect()

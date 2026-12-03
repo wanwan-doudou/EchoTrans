@@ -2,7 +2,9 @@ import React, { useEffect, useState } from "react";
 import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { formatError } from "../../shared/hooks";
 import { ipc } from "../../shared/ipc";
-import type { ScenarioDto, SettingsSnapshotDto } from "../../shared/types";
+import { Select } from "../../components/Select";
+import { SCENARIO_REASONING_OPTIONS } from "../../shared/presets";
+import type { ReasoningEffort, ScenarioDto, SettingsSnapshotDto } from "../../shared/types";
 
 interface ScenariosViewProps {
   settings: SettingsSnapshotDto;
@@ -42,6 +44,7 @@ export const ScenariosView: React.FC<ScenariosViewProps> = ({
       systemPrompt:
         "你是专业翻译顾问：请将原文准确翻译为指定目标语言，注重专业术语一致性与流畅度。",
       temperature: 0.3,
+      reasoningEffort: null,
       builtin: false,
       supportsImage: true,
     };
@@ -141,7 +144,7 @@ export const ScenariosView: React.FC<ScenariosViewProps> = ({
             {current && (
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                 <div className="form-grid">
-                  <div>
+                  <div className="form-span-2">
                     <label className="field-label" htmlFor="sc-name">
                       场景名称
                     </label>
@@ -172,6 +175,18 @@ export const ScenariosView: React.FC<ScenariosViewProps> = ({
                         });
                       }}
                       placeholder="跟随模型默认"
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label" htmlFor="sc-reasoning">
+                      推理强度覆盖
+                    </label>
+                    <Select
+                      id="sc-reasoning"
+                      aria-label="推理强度覆盖"
+                      value={current.reasoningEffort ?? ""}
+                      options={SCENARIO_REASONING_OPTIONS}
+                      onChange={(value) => updateCurrent({ reasoningEffort: (value || null) as ReasoningEffort | null })}
                     />
                   </div>
                   <div className="form-span-2">

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { BrandMark } from "../../components/BrandMark";
+import { Select } from "../../components/Select";
 import { TranslationResultPanel } from "../../components/TranslationResultPanel";
 import { formatError } from "../../shared/hooks";
 import { ipc } from "../../shared/ipc";
@@ -166,21 +167,16 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
       <div className="workbench-toolbar">
         <div className="inline-row" style={{ flexWrap: "wrap" }}>
           <Languages size={15} style={{ color: "var(--accent-ai)" }} />
-          <select
+          <Select
             aria-label="目标语言"
-            className="select compact"
+            size="compact"
             value={targetLang}
-            onChange={(e) => {
+            options={LANGUAGE_OPTIONS.map((lang) => ({ value: lang.code, label: lang.label }))}
+            onChange={(value) => {
               userTouchedLangRef.current = true;
-              setTargetLang(e.target.value as LanguageCode);
+              setTargetLang(value as LanguageCode);
             }}
-          >
-            {LANGUAGE_OPTIONS.map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                {lang.label}
-              </option>
-            ))}
-          </select>
+          />
 
           <div className="segmented" role="tablist" aria-label="翻译场景">
             {scenarios.map((sc) => (

@@ -1,4 +1,18 @@
-import type { LanguageCode, ProtocolKind, ScenarioDto, SourceKind } from "./types";
+import type { LanguageCode, ProtocolKind, ReasoningEffort, ScenarioDto, SourceKind } from "./types";
+
+export const REASONING_EFFORT_OPTIONS: Array<{ value: ReasoningEffort; label: string; description: string }> = [
+  { value: "none", label: "关闭推理", description: "默认，不额外生成思考内容" },
+  { value: "minimal", label: "极低", description: "少量推理，响应更快" },
+  { value: "low", label: "低", description: "轻量分析" },
+  { value: "medium", label: "中", description: "平衡速度与分析" },
+  { value: "high", label: "高", description: "更充分分析，响应较慢" },
+  { value: "default", label: "跟随服务端默认", description: "不传推理参数" },
+];
+
+export const SCENARIO_REASONING_OPTIONS = [
+  { value: "", label: "跟随服务商设置", description: "使用服务商的推理强度" },
+  ...REASONING_EFFORT_OPTIONS,
+];
 
 export interface ProviderPreset {
   id: string;
@@ -148,6 +162,7 @@ export const DEFAULT_SCENARIOS: ScenarioDto[] = [
     systemPrompt:
       "你是专业翻译引擎：请按指定目标语言准确自然地翻译原文。单词与短语需给出音标、词性与核心义项；长句与段落忠实原意、符合目标语习惯，保留原有换行、列表与代码格式。只输出译文，不要附加客套说明。",
     temperature: 0.3,
+    reasoningEffort: null,
     builtin: true,
     supportsImage: true,
   },
@@ -158,6 +173,7 @@ export const DEFAULT_SCENARIOS: ScenarioDto[] = [
     systemPrompt:
       "你是双语词典与语言导师。对输入单词、短语或短句，使用清晰简洁的 Markdown 输出：1) 音标与词性释义；2) 2-3 个地道双语例句；3) 常见搭配或易混词辨析。保持紧凑易读。",
     temperature: 0.3,
+    reasoningEffort: null,
     builtin: true,
     supportsImage: true,
   },
@@ -168,6 +184,7 @@ export const DEFAULT_SCENARIOS: ScenarioDto[] = [
     systemPrompt:
       "你是母语级文本润色编辑。将原文翻译或改写为自然、得体、简洁的目标语言表达。先输出润色后的最终版本，再在底部用一行简明要点说明核心改写原因。",
     temperature: 0.5,
+    reasoningEffort: null,
     builtin: true,
     supportsImage: false,
   },
@@ -178,6 +195,7 @@ export const DEFAULT_SCENARIOS: ScenarioDto[] = [
     systemPrompt:
       "你是资深技术文档专家。用目标语言简明扼要地解释原文中的代码逻辑、报错原因或专业术语：先给出一句话结论，再列出关键要点与建议，必要时保留关键标识符不硬翻。",
     temperature: 0.2,
+    reasoningEffort: null,
     builtin: true,
     supportsImage: true,
   },
@@ -188,6 +206,7 @@ export const DEFAULT_SCENARIOS: ScenarioDto[] = [
     systemPrompt:
       "请精准提取图片中的全部文字内容，严格保持原有的段落换行、代码缩进与表格结构（表格可用 Markdown 表格表示）。忽略窗口边框与无关装饰元素，不要翻译，不要添加解释。",
     temperature: 0.1,
+    reasoningEffort: null,
     builtin: true,
     supportsImage: true,
   },

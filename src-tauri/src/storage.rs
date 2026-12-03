@@ -46,6 +46,7 @@ pub struct CacheKey<'a> {
     pub target: LanguageCode,
     pub scenario: &'a str,
     pub provider: &'a Provider,
+    pub reasoning_effort: ReasoningEffort,
     pub model: &'a str,
     pub prompt: &'a str,
     pub temperature: f64,
@@ -65,6 +66,7 @@ impl CacheKey<'_> {
             &digest(self.prompt.as_bytes()),
             &self.temperature.to_bits().to_string(),
             self.provider.protocol.as_str(),
+            self.reasoning_effort.as_str(),
             &self.provider.base_url,
             if self.machine { "mt+ai" } else { "ai" },
         ] {

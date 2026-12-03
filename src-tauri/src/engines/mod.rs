@@ -18,6 +18,7 @@ pub struct Input {
     pub model: String,
     pub secret: Option<String>,
     pub temperature: f64,
+    pub reasoning_effort: ReasoningEffort,
     pub system: String,
     pub text: String,
     pub image: Option<Picture>,
@@ -96,11 +97,13 @@ pub async fn probe(
 ) -> ProviderProbeResultDto {
     let result = async {
         let secret = secret.map_err(Failure::config)?;
+        let reasoning_effort = p.reasoning_effort;
         let input = Input {
             model: model
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| p.default_model.clone()),
             temperature: p.temperature,
+            reasoning_effort,
             provider: p,
             secret,
             system: "Reply with OK.".into(),

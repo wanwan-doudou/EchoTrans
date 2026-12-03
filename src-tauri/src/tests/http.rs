@@ -106,6 +106,7 @@ fn input(protocol: ProtocolKind, base: String) -> Input {
         base_url: base,
         default_model: "toy".into(),
         temperature: 0.3,
+        reasoning_effort: ReasoningEffort::None,
         enabled: true,
     };
     Input {
@@ -115,6 +116,7 @@ fn input(protocol: ProtocolKind, base: String) -> Input {
         model: "toy".into(),
         secret: Some("only-test-token".into()),
         temperature: 0.3,
+        reasoning_effort: ReasoningEffort::None,
         image: Some(Picture {
             mime: "image/png".into(),
             data: "AQID".into(),

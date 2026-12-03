@@ -6,6 +6,7 @@ export type ProtocolKind =
   | "anthropic"
   | "gemini"
   | "ollama";
+export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "default";
 export type ProxyMode = "system" | "direct" | "manual";
 export type SnipBehavior = "confirm" | "instant";
 export type SourceKind = "selection" | "clipboard" | "snip" | "workbench";
@@ -49,6 +50,7 @@ export interface ScenarioDto {
   description: string;
   systemPrompt: string;
   temperature: number | null;
+  reasoningEffort?: ReasoningEffort | null;
   builtin: boolean;
   supportsImage: boolean;
 }
@@ -76,6 +78,7 @@ export interface ProviderDto {
   baseUrl: string;
   defaultModel: string;
   temperature: number;
+  reasoningEffort: ReasoningEffort;
   hasSecret: boolean;
   secretMask: string | null;
   enabled: boolean;
@@ -89,6 +92,7 @@ export interface ProviderInputDto {
   baseUrl: string;
   defaultModel: string;
   temperature: number;
+  reasoningEffort: ReasoningEffort;
   enabled: boolean;
   secretAction: "keep" | "set" | "clear";
   secretValue?: string | null;

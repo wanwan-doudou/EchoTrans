@@ -1,11 +1,43 @@
 use super::TestDir;
 use crate::{
-    config::ConfigStore,
+    config::{Config, ConfigStore},
     domain::*,
     secrets::{Secrets, mask_secret},
 };
 use serde_json::{Value, json};
 use std::fs;
+
+#[test]
+fn v2_config_without_reasoning_effort_loads_without_recovery() {
+    let dir = TestDir::new();
+    let file = dir.path().join("config.json");
+    let mut old = serde_json::to_value(Config::default()).unwrap();
+    for provider in old["providers"].as_array_mut().unwrap() {
+        provider.as_object_mut().unwrap().remove("reasoningEffort");
+    }
+    for scenario in old["scenarios"].as_array_mut().unwrap() {
+        scenario.as_object_mut().unwrap().remove("reasoningEffort");
+    }
+    fs::write(&file, old.to_string()).unwrap();
+
+    let store = ConfigStore::open(dir.path());
+    assert_eq!(store.health, ConfigHealthStatus::Loaded);
+    assert!(!store.paused());
+    assert!(
+        store
+            .current
+            .providers
+            .iter()
+            .all(|p| p.reasoning_effort == ReasoningEffort::None)
+    );
+    assert!(
+        store
+            .current
+            .scenarios
+            .iter()
+            .all(|s| s.reasoning_effort.is_none())
+    );
+}
 
 #[test]
 fn settings_transaction_recovers_a_missing_or_invalid_primary() {

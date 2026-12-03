@@ -240,6 +240,7 @@ fn plan(
     let temperature = scenario
         .temperature
         .unwrap_or_else(|| provider.map_or(0.3, |p| p.temperature));
+    let reasoning_effort = effective_reasoning_effort(scenario, provider);
     let cache_key = provider.filter(|p| p.enabled && !s.truncated).map(|p| {
         CacheKey {
             source: &source,
@@ -247,6 +248,7 @@ fn plan(
             target,
             scenario: &scenario.id,
             provider: p,
+            reasoning_effort,
             model: &model,
             prompt: &system,
             temperature,
@@ -279,6 +281,7 @@ fn plan(
             model,
             secret,
             temperature,
+            reasoning_effort,
             system,
             text: if image.is_some() {
                 "请处理此图片。".into()
@@ -302,6 +305,16 @@ fn plan(
         },
     ))
 }
+
+fn effective_reasoning_effort(
+    scenario: &ScenarioDto,
+    provider: Option<&Provider>,
+) -> ReasoningEffort {
+    provider.map_or(ReasoningEffort::None, |p| {
+        scenario.reasoning_effort.unwrap_or(p.reasoning_effort)
+    })
+}
+
 pub struct TextRequest {
     pub text: String,
     pub target: Option<LanguageCode>,
@@ -572,5 +585,32 @@ impl Service {
             finish(lane, result, job.cached.is_some());
         };
         tokio::join!(machine, ai);
+    }
+}
+
+#[cfg(test)]
+mod reasoning_tests {
+    use super::effective_reasoning_effort;
+    use crate::domain::{ReasoningEffort, default_scenarios, provider_presets};
+
+    #[test]
+    fn scenario_reasoning_effort_overrides_provider_or_inherits_it() {
+        let mut provider = provider_presets().remove(0);
+        provider.reasoning_effort = ReasoningEffort::High;
+        let mut scenario = default_scenarios().remove(0);
+
+        assert_eq!(
+            effective_reasoning_effort(&scenario, Some(&provider)),
+            ReasoningEffort::High
+        );
+        scenario.reasoning_effort = Some(ReasoningEffort::Low);
+        assert_eq!(
+            effective_reasoning_effort(&scenario, Some(&provider)),
+            ReasoningEffort::Low
+        );
+        assert_eq!(
+            effective_reasoning_effort(&scenario, None),
+            ReasoningEffort::None
+        );
     }
 }

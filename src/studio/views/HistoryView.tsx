@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { MarkdownView } from "../../components/MarkdownView";
+import { Select } from "../../components/Select";
 import { formatError, useCopyFeedback } from "../../shared/hooks";
 import { ipc } from "../../shared/ipc";
 import {
@@ -143,18 +144,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             </button>
           </div>
 
-          <select
+          <Select
             aria-label="按触发来源筛选"
-            className="select compact"
+            size="compact"
             value={sourceKind}
-            onChange={(e) => setSourceKind(e.target.value as SourceKind | "")}
-          >
-            <option value="">所有来源</option>
-            <option value="selection">三连复制</option>
-            <option value="snip">截屏识译</option>
-            <option value="workbench">工作台</option>
-            <option value="clipboard">剪贴板</option>
-          </select>
+            options={[
+              { value: "", label: "所有来源" },
+              { value: "selection", label: "三连复制" },
+              { value: "snip", label: "截屏识译" },
+              { value: "workbench", label: "工作台" },
+              { value: "clipboard", label: "剪贴板" },
+            ]}
+            onChange={(value) => setSourceKind(value as SourceKind | "")}
+          />
 
           <button
             type="button"

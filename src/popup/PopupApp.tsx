@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { BrandMark } from "../components/BrandMark";
+import { Select } from "../components/Select";
 import { ToastHost } from "../components/ToastHost";
 import { TranslationResultPanel } from "../components/TranslationResultPanel";
 import { applyDocumentAppearance, formatError, useToast } from "../shared/hooks";
@@ -353,23 +354,18 @@ export const PopupApp: React.FC = () => {
           {snapshot?.detectedLang && snapshot.detectedLang !== "auto" && (
             <span className="badge neutral">{getLanguageLabel(snapshot.detectedLang, true)}</span>
           )}
-          <select
+          <Select
             aria-label="目标语言"
-            className="select compact"
+            size="compact"
             value={snapshot?.targetLang ?? session.preferences.defaultTargetLang}
-            onChange={(e) => {
-              const nextLang = e.target.value as LanguageCode;
+            options={LANGUAGE_OPTIONS.map((lang) => ({ value: lang.code, label: `→ ${lang.shortLabel}` }))}
+            onChange={(value) => {
+              const nextLang = value as LanguageCode;
               if (snapshot && !isSnip) {
                 void runTranslate({ text: snapshot.sourceText, targetLang: nextLang });
               }
             }}
-          >
-            {LANGUAGE_OPTIONS.map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                → {lang.shortLabel}
-              </option>
-            ))}
-          </select>
+          />
         </div>
 
         <div className="scenario-pills" role="tablist" aria-label="翻译场景">

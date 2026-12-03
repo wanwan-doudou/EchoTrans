@@ -89,7 +89,9 @@ fn wire_envelopes_and_public_preferences_use_only_contract_fields() {
     draft["secretAction"] = "keep".into();
     let input: ProviderInputDto = serde_json::from_value(draft).unwrap();
     assert_eq!(input.provider.protocol, ProtocolKind::OpenaiChat);
+    assert_eq!(input.provider.reasoning_effort, ReasoningEffort::None);
     assert_eq!(prefs.scenarios.len(), 5);
+    assert!(prefs.scenarios.iter().all(|s| s.reasoning_effort.is_none()));
     assert_eq!(provider_presets().len(), 10);
 }
 #[test]

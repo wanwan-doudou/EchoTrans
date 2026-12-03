@@ -196,7 +196,6 @@ textarea {
 
 /* ---- Inputs & Form controls ---- */
 .input,
-.select,
 .textarea {
   width: 100%;
   border: 1px solid var(--border-strong);
@@ -209,19 +208,94 @@ textarea {
     background var(--dur-fast) var(--ease-out);
 }
 
-.input,
-.select {
+.input {
   height: 34px;
   padding: 0 11px;
 }
 
-.select.compact {
+.select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.select-trigger:hover:not(:disabled),
+.select-trigger[aria-expanded="true"] {
+  border-color: var(--accent-ai);
+  background: var(--surface-elevated);
+}
+
+.select-trigger:focus-visible { outline: 2px solid var(--accent-ai); outline-offset: 2px; }
+.select-trigger:disabled { opacity: 0.45; cursor: not-allowed; }
+.select-trigger.compact {
   width: auto;
+  min-width: 80px;
+  gap: 6px;
   height: 26px;
-  padding: 0 8px;
-  font-size: 12px;
-  background: var(--surface-subtle);
+  padding: 0 7px 0 8px;
   border-color: var(--border-subtle);
+  background: var(--surface-subtle);
+  font-size: 12px;
+}
+.select-trigger-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-trigger-label.placeholder { color: var(--ink-tertiary); }
+.select-chevron { flex: 0 0 auto; color: var(--ink-tertiary); transition: transform var(--dur-base) var(--ease-out); }
+.select-chevron.open { transform: rotate(180deg); }
+
+.select-popover {
+  position: fixed;
+  width: max-content;
+  box-sizing: border-box;
+  z-index: 1200;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-popover);
+  overscroll-behavior: contain;
+  animation: select-popover-in var(--dur-fast) var(--ease-out) both;
+}
+.select-popover[data-placement="top"] { --select-enter-y: 3px; }
+
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: var(--radius-xs);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.select-option.active { background: var(--surface-hover); }
+.select-option.selected { background: var(--accent-ai-soft); color: var(--accent-ai-ink); }
+.select-option-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.select-option-check { flex: 0 0 auto; color: var(--accent-ai); }
+.select-option-label { line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.select-option-description { color: var(--ink-tertiary); font-size: 11px; line-height: 1.35; }
+.select-option.selected .select-option-description { color: var(--accent-ai-ink); opacity: 0.8; }
+
+@keyframes select-popover-in {
+  from { opacity: 0; transform: translateY(var(--select-enter-y, -3px)); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .textarea {
@@ -231,7 +305,6 @@ textarea {
 }
 
 .input:focus,
-.select:focus,
 .textarea:focus {
   outline: none;
   border-color: var(--accent-ai);
