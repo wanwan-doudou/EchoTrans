@@ -94,6 +94,26 @@ fn active_budget(effort: ReasoningEffort) -> Option<u64> {
     }
 }
 
+fn is_openai_reasoning_family(model: &str) -> bool {
+    let name = model
+        .trim()
+        .rsplit('/')
+        .next()
+        .unwrap_or(model)
+        .to_ascii_lowercase();
+    let o_series = ["o1", "o3", "o4"].iter().any(|prefix| {
+        name == *prefix
+            || name
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with(['-', '.', '_']))
+    });
+    o_series || name.starts_with("gpt-5") || name.starts_with("gpt-6")
+}
+
+fn uses_max_completion_tokens(provider: &Provider, model: &str) -> bool {
+    provider.preset_id == "openai" || is_openai_reasoning_family(model)
+}
+
 pub(super) fn body(input: &Input, probe: bool) -> Value {
     let Input {
         provider,
@@ -129,12 +149,16 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
             } else {
                 json!(text)
             };
-            let mut v = json!({"model":model,"temperature":temperature,"stream":true,"messages":[{"role":"system","content":system},{"role":"user","content":content}]});
+            let mut v = json!({"model":model,"stream":true,"messages":[{"role":"system","content":system},{"role":"user","content":content}]});
+            // OpenAI 推理模型在非 none 推理档位下不允许传 temperature，与 Anthropic 保持一致。
+            if active_budget(*reasoning_effort).is_none() {
+                v["temperature"] = (*temperature).into();
+            }
             if *reasoning_effort != ReasoningEffort::Default {
                 v["reasoning_effort"] = reasoning_effort.as_str().into();
             }
             if probe {
-                let limit = if provider.preset_id == "openai" {
+                let limit = if uses_max_completion_tokens(provider, model) {
                     "max_completion_tokens"
                 } else {
                     "max_tokens"
@@ -148,7 +172,10 @@ pub(super) fn body(input: &Input, probe: bool) -> Value {
             if image.is_some() {
                 parts.push(json!({"type":"input_image","image_url":data_url()}));
             }
-            let mut v = json!({"model":model,"stream":true,"instructions":system,"temperature":temperature,"input":[{"role":"user","content":parts}]});
+            let mut v = json!({"model":model,"stream":true,"instructions":system,"input":[{"role":"user","content":parts}]});
+            if active_budget(*reasoning_effort).is_none() {
+                v["temperature"] = (*temperature).into();
+            }
             if *reasoning_effort != ReasoningEffort::Default {
                 v["reasoning"] = json!({"effort":reasoning_effort.as_str()});
             }
@@ -258,12 +285,22 @@ mod reasoning_body_tests {
                         } else {
                             assert_eq!(request["reasoning_effort"], effort.as_str());
                         }
+                        if matches!(effort, None | Default) {
+                            assert_eq!(request["temperature"], 0.3);
+                        } else {
+                            assert!(request.get("temperature").is_none());
+                        }
                     }
                     OpenaiResponses => {
                         if effort == Default {
                             assert!(request.get("reasoning").is_none());
                         } else {
                             assert_eq!(request["reasoning"]["effort"], effort.as_str());
+                        }
+                        if matches!(effort, None | Default) {
+                            assert_eq!(request["temperature"], 0.3);
+                        } else {
+                            assert!(request.get("temperature").is_none());
                         }
                     }
                     Anthropic => match effort {
@@ -350,6 +387,34 @@ mod reasoning_body_tests {
             assert!(request.get("temperature").is_none());
         }
     }
+
+    #[test]
+    fn custom_openai_reasoning_models_use_max_completion_tokens_for_probes() {
+        for model in [
+            "gpt-6.1-sol",
+            "gpt-5.6-terra",
+            "openai/gpt-6-sol",
+            "o3-mini",
+            "o4-mini",
+        ] {
+            let mut req_input = input(ProtocolKind::OpenaiChat, ReasoningEffort::Low);
+            req_input.provider.preset_id = "custom".into();
+            req_input.model = model.into();
+            let request = body(&req_input, true);
+            assert_eq!(request["max_completion_tokens"], 1024, "{model}");
+            assert!(request.get("max_tokens").is_none(), "{model}");
+            assert!(request.get("temperature").is_none(), "{model}");
+        }
+        for model in ["deepseek-v4-flash", "qwen3.5-plus", "LongCat-2.5"] {
+            let mut req_input = input(ProtocolKind::OpenaiChat, ReasoningEffort::None);
+            req_input.provider.preset_id = "custom".into();
+            req_input.model = model.into();
+            let request = body(&req_input, true);
+            assert_eq!(request["max_tokens"], 64, "{model}");
+            assert!(request.get("max_completion_tokens").is_none(), "{model}");
+            assert_eq!(request["temperature"], 0.3, "{model}");
+        }
+    }
 }
 
 #[derive(Default)]
@@ -379,6 +444,7 @@ pub(super) fn parse(
     frame: Frame,
     had_text: bool,
     had_reasoning: bool,
+    secret: Option<&str>,
 ) -> Result<Part, Failure> {
     if frame.data.trim() == "[DONE]" {
         return Ok(Part {
@@ -392,7 +458,11 @@ pub(super) fn parse(
     let v: Value =
         serde_json::from_str(&frame.data).map_err(|_| Failure::response("服务返回了无效 JSON"))?;
     if !v["error"].is_null() || frame.event == "error" || v["type"] == "error" {
-        return Err(Failure::response("服务返回流式错误"));
+        let msg = match crate::transport::error_detail(&v, secret) {
+            Some(detail) => format!("服务返回流式错误：{detail}"),
+            None => "服务返回流式错误".into(),
+        };
+        return Err(Failure::response(msg));
     }
     let kind = v["type"].as_str().unwrap_or(&frame.event);
     let full = frame.event == "json";
@@ -426,7 +496,14 @@ pub(super) fn parse(
                 p.reasoning = string(&v["delta"]).into()
             }
             "response.failed" | "response.incomplete" => {
-                return Err(Failure::response("Responses 请求失败或未完成"));
+                let r = v.get("response").unwrap_or(&v);
+                let msg = match crate::transport::error_detail(r, secret)
+                    .or_else(|| crate::transport::error_detail(&v, secret))
+                {
+                    Some(detail) => format!("Responses 请求失败或未完成：{detail}"),
+                    None => "Responses 请求失败或未完成".into(),
+                };
+                return Err(Failure::response(msg));
             }
             "response.completed" | "json" | "response" => {
                 let r = v.get("response").unwrap_or(&v);

@@ -769,11 +769,29 @@ class MockEchoTransBackend {
       secretMask,
     };
 
+    const previousDefault = existing?.defaultModel.trim() ?? null;
+    const nextDefault = input.defaultModel.trim();
     const idx = this.settings.providers.findIndex((p) => p.id === input.id);
     if (idx >= 0) {
       this.settings.providers[idx] = dto;
     } else {
       this.settings.providers.push(dto);
+    }
+    if (previousDefault !== null && previousDefault !== nextDefault) {
+      if (
+        this.settings.routing.textProviderId === input.id &&
+        this.settings.routing.textModel.trim() !== "" &&
+        this.settings.routing.textModel.trim() === previousDefault
+      ) {
+        this.settings.routing.textModel = nextDefault;
+      }
+      if (
+        this.settings.routing.visionProviderId === input.id &&
+        this.settings.routing.visionModel.trim() !== "" &&
+        this.settings.routing.visionModel.trim() === previousDefault
+      ) {
+        this.settings.routing.visionModel = nextDefault;
+      }
     }
     this.settings.revision += 1;
     this.broadcast(null, { type: "preferencesChanged", preferences: this.getUiPreferences() });

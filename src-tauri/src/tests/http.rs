@@ -723,3 +723,66 @@ fn proxy_bypass_includes_ipv4_ipv6_and_localhost_subdomains() {
         );
     }
 }
+
+#[tokio::test]
+async fn upstream_json_error_messages_are_surfaced_truncated_and_redacted() {
+    let (url, h) = server(
+        400,
+        "application/json",
+        json!({"error":{"message":"Unsupported value: 'none' is not supported with 'gpt-6.1-sol'"}})
+            .to_string(),
+    )
+    .await;
+    let err = output(&input(ProtocolKind::OpenaiChat, url))
+        .await
+        .unwrap_err();
+    assert_eq!(err.stage, ProbeStage::Response);
+    assert!(
+        err.message
+            .contains("Unsupported value: 'none' is not supported with 'gpt-6.1-sol'")
+    );
+    h.await.unwrap();
+
+    let long_echo = format!("{}only-test-token trailing", "a".repeat(195));
+    let (url, h) = server(
+        401,
+        "application/json",
+        json!({"error":{"message":long_echo}}).to_string(),
+    )
+    .await;
+    let err = output(&input(ProtocolKind::OpenaiChat, url))
+        .await
+        .unwrap_err();
+    assert_eq!(err.stage, ProbeStage::Auth);
+    assert!(!err.message.contains("only-test-token"));
+    assert!(!err.message.contains("only-"));
+    assert!(err.message.contains("•••"));
+    assert!(err.message.ends_with('…'));
+    h.await.unwrap();
+
+    let (url, h) = server(
+        404,
+        "text/html",
+        "<html><body><h1>404 Not Found</h1></body></html>".into(),
+    )
+    .await;
+    let err = output(&input(ProtocolKind::OpenaiChat, url))
+        .await
+        .unwrap_err();
+    assert_eq!(err.stage, ProbeStage::Model);
+    assert_eq!(err.message, "服务返回 HTTP 404（model）");
+    h.await.unwrap();
+
+    let (url, h) = server(
+        200,
+        "text/event-stream",
+        sse(json!({"error":{"message":"quota exceeded for only-test-token"}})),
+    )
+    .await;
+    let err = output(&input(ProtocolKind::OpenaiChat, url))
+        .await
+        .unwrap_err();
+    assert!(err.message.contains("quota exceeded for •••"));
+    assert!(!err.message.contains("only-test-token"));
+    h.await.unwrap();
+}

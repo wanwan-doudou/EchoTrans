@@ -124,6 +124,52 @@ impl Transport {
     }
 }
 
+const ERROR_MESSAGE_LIMIT: usize = 200;
+
+pub fn error_detail(v: &serde_json::Value, secret: Option<&str>) -> Option<String> {
+    let raw = [
+        v["error"]["message"].as_str(),
+        v["error"].as_str(),
+        v["message"].as_str(),
+        v["detail"].as_str(),
+        v[0]["error"]["message"].as_str(),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|s| !s.trim().is_empty())?;
+    let redacted = match secret.filter(|s| !s.is_empty()) {
+        Some(key) => std::borrow::Cow::Owned(raw.replace(key, "•••")),
+        None => std::borrow::Cow::Borrowed(raw),
+    };
+    let mut cleaned = String::with_capacity(redacted.len().min(ERROR_MESSAGE_LIMIT + 4));
+    let mut count = 0;
+    let mut pending_space = false;
+    for ch in redacted.chars() {
+        if ch.is_whitespace() || ch.is_control() {
+            if count > 0 {
+                pending_space = true;
+            }
+            continue;
+        }
+        if pending_space {
+            if count >= ERROR_MESSAGE_LIMIT {
+                cleaned.push('…');
+                break;
+            }
+            cleaned.push(' ');
+            count += 1;
+            pending_space = false;
+        }
+        if count >= ERROR_MESSAGE_LIMIT {
+            cleaned.push('…');
+            break;
+        }
+        cleaned.push(ch);
+        count += 1;
+    }
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
 #[derive(Debug, Clone)]
 pub struct Failure {
     pub stage: ProbeStage,
@@ -131,6 +177,12 @@ pub struct Failure {
     pub message: String,
 }
 impl Failure {
+    pub fn redact(mut self, secret: Option<&str>) -> Self {
+        if let Some(key) = secret.filter(|s| !s.is_empty()) {
+            self.message = self.message.replace(key, "•••");
+        }
+        self
+    }
     pub fn config(msg: impl Into<String>) -> Self {
         Self {
             stage: ProbeStage::Config,
@@ -164,7 +216,7 @@ impl Failure {
             .into(),
         }
     }
-    fn http(status: u16, detail: &[u8]) -> Self {
+    fn http(status: u16, detail: &[u8], secret: Option<&str>) -> Self {
         let (stage, code) = match status {
             401 | 403 => (ProbeStage::Auth, "auth"),
             404 => (ProbeStage::Model, "model"),
@@ -178,21 +230,35 @@ impl Failure {
             429 => (ProbeStage::Response, "rate_limit"),
             _ => (ProbeStage::Response, "http"),
         };
+        let summary = serde_json::from_slice::<serde_json::Value>(detail)
+            .ok()
+            .and_then(|v| error_detail(&v, secret));
+        let message = match summary {
+            Some(msg) => format!("服务返回 HTTP {status}（{code}）：{msg}"),
+            None => format!("服务返回 HTTP {status}（{code}）"),
+        };
         Self {
             stage,
             code,
-            message: format!("服务返回 HTTP {status}（{code}）"),
+            message,
         }
     }
 }
 pub async fn send(req: RequestBuilder, token: &CancellationToken) -> Result<Response, Failure> {
+    send_with_secret(req, token, None).await
+}
+pub async fn send_with_secret(
+    req: RequestBuilder,
+    token: &CancellationToken,
+    secret: Option<&str>,
+) -> Result<Response, Failure> {
     let resp = tokio::select! {biased;_=token.cancelled()=>return Err(Failure::cancelled()),r=req.send()=>r.map_err(Failure::network)?};
     if resp.status().is_success() {
         return Ok(resp);
     }
     let status = resp.status().as_u16();
     let bytes = read_body(resp, token, ERROR_LIMIT, true).await?;
-    Err(Failure::http(status, &bytes))
+    Err(Failure::http(status, &bytes, secret))
 }
 pub async fn read_body(
     resp: Response,

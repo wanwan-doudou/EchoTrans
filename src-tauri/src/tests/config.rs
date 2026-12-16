@@ -450,3 +450,57 @@ fn vision_requires_an_explicit_binding_and_deleting_it_only_disables_vision() {
         (Some("qwen".into()), "qwen3.5-plus".into())
     );
 }
+
+#[test]
+fn updating_provider_default_model_syncs_routes_following_previous_default_only() {
+    let dir = TestDir::new();
+    let mut s = ConfigStore::open(dir.path());
+    let mut c = s.current.clone();
+    c.routing.text_provider_id = Some("qwen".into());
+    c.routing.text_model = "qwen3.5-plus".into();
+    c.routing.vision_provider_id = Some("qwen".into());
+    c.routing.vision_model = "qwen-vl-max".into();
+    s.commit(c, false).unwrap();
+
+    let mut qwen = s
+        .current
+        .providers
+        .iter()
+        .find(|p| p.id == "qwen")
+        .unwrap()
+        .clone();
+    qwen.default_model = "qwen3.6-plus".into();
+    s.upsert(ProviderInputDto {
+        provider: qwen,
+        secret_action: SecretAction::Keep,
+        secret_value: None,
+    })
+    .unwrap();
+    assert_eq!(s.current.routing.text_model, "qwen3.6-plus");
+    assert_eq!(s.current.routing.vision_model, "qwen-vl-max");
+
+    let mut c = s.current.clone();
+    c.routing.text_provider_id = Some("ollama".into());
+    c.routing.text_model = "qwen3:8b".into();
+    c.routing.vision_provider_id = Some("ollama".into());
+    c.routing.vision_model = String::new();
+    s.commit(c, false).unwrap();
+
+    let mut ollama = s
+        .current
+        .providers
+        .iter()
+        .find(|p| p.id == "ollama")
+        .unwrap()
+        .clone();
+    ollama.default_model = "qwen3:14b".into();
+    s.upsert(ProviderInputDto {
+        provider: ollama,
+        secret_action: SecretAction::Keep,
+        secret_value: None,
+    })
+    .unwrap();
+    assert_eq!(s.current.routing.text_model, "qwen3:14b");
+    assert_eq!(s.current.routing.vision_model, "");
+    assert_eq!(s.current.route(true).1, "qwen3:14b");
+}

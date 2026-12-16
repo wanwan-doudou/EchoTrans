@@ -51,7 +51,7 @@ pub async fn generate(
         input.secret.as_deref(),
     )
     .json(&protocol::body(input, probe));
-    let resp = transport::send(req, token).await?;
+    let resp = transport::send_with_secret(req, token, input.secret.as_deref()).await?;
     let mut splitter = thinking::Thinking::default();
     let mut done = false;
     let mut has_text = false;
@@ -66,7 +66,13 @@ pub async fn generate(
         Format::Sse
     };
     transport::frames(resp, token, default, |frame| {
-        let part = protocol::parse(p.protocol, frame, has_text, has_reasoning)?;
+        let part = protocol::parse(
+            p.protocol,
+            frame,
+            has_text,
+            has_reasoning,
+            input.secret.as_deref(),
+        )?;
         let (text, tagged) = splitter.push(&part.text, part.done);
         let reasoning = part.reasoning + &tagged;
         has_text |= !text.trim().is_empty();
@@ -79,7 +85,8 @@ pub async fn generate(
         done = part.done;
         Ok(done)
     })
-    .await?;
+    .await
+    .map_err(|e| e.redact(input.secret.as_deref()))?;
     if !done {
         return Err(Failure::response("响应流在完成标记前中断"));
     }
@@ -170,9 +177,10 @@ pub async fn models(
         }
         let req = http.client(&url).get(next_url);
         let token = CancellationToken::new();
-        let resp = transport::send(
+        let resp = transport::send_with_secret(
             protocol::authorize(req, p.protocol, secret.as_deref()),
             &token,
+            secret.as_deref(),
         )
         .await?;
         let bytes = transport::read_body(resp, &token, transport::BODY_LIMIT, false).await?;

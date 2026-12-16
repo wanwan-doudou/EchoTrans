@@ -144,12 +144,18 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
     };
   };
 
-  const handleSaveRouting = async () => {
+  const handleSaveRouting = async (override?: ModelRoutingDto) => {
+    const target = override ?? routing;
+    const normalized: ModelRoutingDto = {
+      ...target,
+      textModel: target.textModel.trim(),
+      visionModel: target.visionModel.trim(),
+    };
     setSavingRouting(true);
     try {
       const next = await ipc.patchSettings({
         expectedRevision: settings.revision,
-        routing,
+        routing: normalized,
       });
       onSettingsUpdated(next);
       showToast("模型角色路由已保存", "ok");
@@ -166,6 +172,7 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
       showToast("接口地址不能为空", "err");
       return;
     }
+    const prevRouting = settings.routing;
     setSavingProvider(true);
     try {
       const next = await ipc.upsertProvider(payload);
@@ -175,7 +182,13 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
         setSelectedId(saved.id);
         setDraft(toDraft(saved));
       }
-      showToast("服务商与凭据已安全保存", "ok");
+      const syncedRouting =
+        next.routing.textModel !== prevRouting.textModel ||
+        next.routing.visionModel !== prevRouting.visionModel;
+      showToast(
+        syncedRouting ? "服务商与凭据已安全保存，并已同步更新路由模型" : "服务商与凭据已安全保存",
+        "ok",
+      );
     } catch (err) {
       showToast(`保存服务商失败：${formatError(err)}`, "err");
     } finally {
@@ -237,6 +250,28 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
     }
   };
 
+  const textRouteProvider = settings.providers.find((p) => p.id === routing.textProviderId) ?? null;
+  const visionRouteProvider =
+    settings.providers.find((p) => p.id === routing.visionProviderId) ?? null;
+  const savedProvider = draft.isNew
+    ? null
+    : settings.providers.find((p) => p.id === draft.id) ?? null;
+  const savedDefaultModel = savedProvider?.defaultModel.trim() ?? "";
+  const staleTextRoute =
+    Boolean(savedProvider && savedDefaultModel) &&
+    settings.routing.textProviderId === draft.id &&
+    settings.routing.textModel.trim() !== "" &&
+    settings.routing.textModel.trim() !== savedDefaultModel;
+  const staleVisionRoute =
+    Boolean(savedProvider && savedDefaultModel) &&
+    settings.routing.visionProviderId === draft.id &&
+    settings.routing.visionModel.trim() !== "" &&
+    settings.routing.visionModel.trim() !== savedDefaultModel;
+  const staleRouteLabels = [
+    staleTextRoute ? `文本（${settings.routing.textModel.trim()}）` : null,
+    staleVisionRoute ? `视觉（${settings.routing.visionModel.trim()}）` : null,
+  ].filter((item): item is string => item !== null);
+
   return (
     <div className="studio-container">
       {/* 模型角色路由分配 */}
@@ -276,22 +311,44 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
                   setRouting((prev) => ({
                     ...prev,
                     textProviderId: id,
-                    textModel: found?.defaultModel ?? prev.textModel,
+                    textModel: found?.defaultModel ?? "",
                   }));
                 }}
               />
             </div>
 
             <div>
-              <label className="field-label" htmlFor="route-text-model">
-                文本翻译模型名
-              </label>
+              <div className="inline-row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+                <label className="field-label" htmlFor="route-text-model" style={{ marginBottom: 0 }}>
+                  文本翻译模型名
+                </label>
+                {textRouteProvider?.defaultModel.trim() &&
+                  routing.textModel.trim() !== textRouteProvider.defaultModel.trim() && (
+                    <button
+                      type="button"
+                      className="btn sm ghost"
+                      style={{ height: 22, padding: "0 6px", fontSize: 11 }}
+                      onClick={() =>
+                        setRouting((prev) => ({
+                          ...prev,
+                          textModel: textRouteProvider.defaultModel,
+                        }))
+                      }
+                    >
+                      同步默认模型
+                    </button>
+                  )}
+              </div>
               <input
                 id="route-text-model"
                 className="input mono"
                 value={routing.textModel}
                 onChange={(e) => setRouting((prev) => ({ ...prev, textModel: e.target.value }))}
-                placeholder="如 deepseek-v4-flash / gpt-5.5-mini"
+                placeholder={
+                  textRouteProvider?.defaultModel.trim()
+                    ? `留空跟随默认（${textRouteProvider.defaultModel}）`
+                    : "如 deepseek-v4-flash / gpt-5.5-mini"
+                }
               />
             </div>
 
@@ -335,15 +392,37 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
             </div>
 
             <div>
-              <label className="field-label" htmlFor="route-vision-model">
-                截屏视觉模型名
-              </label>
+              <div className="inline-row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+                <label className="field-label" htmlFor="route-vision-model" style={{ marginBottom: 0 }}>
+                  截屏视觉模型名
+                </label>
+                {visionRouteProvider?.defaultModel.trim() &&
+                  routing.visionModel.trim() !== visionRouteProvider.defaultModel.trim() && (
+                    <button
+                      type="button"
+                      className="btn sm ghost"
+                      style={{ height: 22, padding: "0 6px", fontSize: 11 }}
+                      onClick={() =>
+                        setRouting((prev) => ({
+                          ...prev,
+                          visionModel: visionRouteProvider.defaultModel,
+                        }))
+                      }
+                    >
+                      同步默认模型
+                    </button>
+                  )}
+              </div>
               <input
                 id="route-vision-model"
                 className="input mono"
                 value={routing.visionModel}
                 onChange={(e) => setRouting((prev) => ({ ...prev, visionModel: e.target.value }))}
-                placeholder="推荐 qwen3.5-plus / gpt-5.5 / glm-4.5v"
+                placeholder={
+                  visionRouteProvider?.defaultModel.trim()
+                    ? `留空跟随默认（${visionRouteProvider.defaultModel}）`
+                    : "推荐 qwen3.5-plus / gpt-5.5 / glm-4.5v"
+                }
               />
             </div>
           </div>
@@ -574,6 +653,35 @@ export const ProvidersView: React.FC<ProvidersViewProps> = ({
                       <span>拉取</span>
                     </button>
                   </div>
+                  {staleRouteLabels.length > 0 && (
+                    <div
+                      className="field-hint inline-row"
+                      style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}
+                    >
+                      <span>
+                        当前路由仍指定其他模型：{staleRouteLabels.join("、")}。
+                      </span>
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        style={{ height: 22, padding: "0 6px", fontSize: 11 }}
+                        disabled={savingRouting}
+                        onClick={() =>
+                          void handleSaveRouting({
+                            ...settings.routing,
+                            textModel: staleTextRoute
+                              ? savedDefaultModel
+                              : settings.routing.textModel,
+                            visionModel: staleVisionRoute
+                              ? savedDefaultModel
+                              : settings.routing.visionModel,
+                          })
+                        }
+                      >
+                        同步为 {savedDefaultModel}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div>

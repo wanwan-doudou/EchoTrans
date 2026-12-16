@@ -465,10 +465,32 @@ impl ConfigStore {
         let secret = self.draft_secret(&input)?;
         let mut c = self.current.clone();
         let id = input.provider.id.clone();
+        let previous_default = c
+            .providers
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.default_model.trim().to_owned());
+        let next_default = input.provider.default_model.trim().to_owned();
         if let Some(p) = c.providers.iter_mut().find(|p| p.id == id) {
             *p = input.provider;
         } else {
             c.providers.push(input.provider);
+        }
+        // 已绑定路由若沿用旧默认模型，随服务商默认模型一并切换；显式指定的不同模型保持不变。
+        if let Some(old_default) = previous_default
+            && old_default != next_default
+        {
+            for (route_provider, route_model) in [
+                (&c.routing.text_provider_id, &mut c.routing.text_model),
+                (&c.routing.vision_provider_id, &mut c.routing.vision_model),
+            ] {
+                if route_provider.as_deref() == Some(id.as_str()) {
+                    let current = route_model.trim();
+                    if !current.is_empty() && current == old_default {
+                        *route_model = next_default.clone();
+                    }
+                }
+            }
         }
         if input.secret_action == SecretAction::Clear {
             return self.revoke(c, &id);
